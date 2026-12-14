@@ -177,42 +177,39 @@ on conflict (id) do nothing;
 
 -- 5. PROFILE SYNC TRIGGER (Creates user profile row automatically on Supabase Auth Sign Up)
 create or replace function public.handle_new_user()
-returns trigger as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
   target_restaurant_id text;
-  is_super boolean;
+  requested_role text;
 begin
-  is_super := coalesce(
-    (new.raw_user_meta_data->>'is_super_admin')::boolean,
-    new.email = 'superadmin@restaurant.com',
-    new.email like '%superadmin%',
-    false
-  );
-
-  if is_super then
-    target_restaurant_id := null;
-  else
-    target_restaurant_id := coalesce(new.raw_user_meta_data->>'restaurant_id', 'demo-restaurant');
-    
-    -- Ensure the restaurant exists to satisfy the foreign key constraint
-    insert into public.restaurants (id, name, theme_color)
-    values (target_restaurant_id, 'My Restaurant', '#064E3B')
-    on conflict (id) do nothing;
+  target_restaurant_id := coalesce(new.raw_user_meta_data->>'restaurant_id', 'demo-restaurant');
+  requested_role := coalesce(new.raw_user_meta_data->>'role', 'admin');
+  if requested_role not in ('admin', 'manager', 'cashier', 'kitchen', 'waiter') then
+    requested_role := 'waiter';
   end if;
 
-  -- Now insert the user safely
+  -- Ensure the restaurant exists to satisfy the foreign key constraint
+  insert into public.restaurants (id, name, theme_color)
+  values (target_restaurant_id, 'My Restaurant', '#064E3B')
+  on conflict (id) do nothing;
+
+  -- Insert the user profile (is_super_admin is always false on self-signup)
   insert into public.users (id, restaurant_id, name, email, role, is_super_admin)
   values (
     new.id,
     target_restaurant_id,
     coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
     new.email,
-    coalesce(new.raw_user_meta_data->>'role', 'admin'),
-    is_super
+    requested_role,
+    false
   );
   return new;
 end;
-$$ language plpgsql security definer;
+$$;
 
 create trigger on_auth_user_created
   after insert on auth.users
@@ -230,44 +227,60 @@ alter table public.notifications enable row level security;
 
 -- Helper function to check admin status without RLS recursion
 create or replace function public.is_admin(user_id uuid)
-returns boolean as $$
+returns boolean
+language plpgsql
+stable security definer
+set search_path = public
+as $$
 begin
   return exists (
     select 1 from public.users
     where id = user_id and role = 'admin'
   );
 end;
-$$ language plpgsql security definer;
+$$;
 
 -- Helper function to check if user belongs to a restaurant
 create or replace function public.belongs_to_restaurant(user_id uuid, rest_id text)
-returns boolean as $$
+returns boolean
+language plpgsql
+stable security definer
+set search_path = public
+as $$
 begin
   return exists (
     select 1 from public.users
-    where id = user_id and restaurant_id = rest_id
+    where id = user_id and (restaurant_id = rest_id or is_super_admin = true)
   );
 end;
-$$ language plpgsql security definer;
+$$;
 
 -- Helper function to get a user's restaurant_id
 create or replace function public.get_user_restaurant(user_id uuid)
-returns text as $$
+returns text
+language plpgsql
+stable security definer
+set search_path = public
+as $$
 begin
   return (select restaurant_id from public.users where id = user_id);
 end;
-$$ language plpgsql security definer;
+$$;
 
 -- Helper function to check if user is a Super Admin
 create or replace function public.is_super_admin(user_id uuid)
-returns boolean as $$
+returns boolean
+language plpgsql
+stable security definer
+set search_path = public
+as $$
 begin
   return exists (
     select 1 from public.users
     where id = user_id and is_super_admin = true
   );
 end;
-$$ language plpgsql security definer;
+$$;
 
 -- Policies for settings (tenant configuration: staff read/write; public accesses branding via get_restaurant_public_profile)
 create policy "Allow staff read for settings" on public.restaurants for select to authenticated using (
@@ -343,79 +356,126 @@ create policy "Allow admin write for profiles" on public.users for all using (
   or public.is_super_admin(auth.uid())
 );
 
--- Secure RPC function to update table status (bypassing RLS safely)
-create or replace function public.update_table_status(p_table_id text, p_status text)
-returns void as $$
+-- Secure RPC function to update table status (bypassing RLS safely with tenant & role checks)
+create or replace function public.update_table_status(p_table_id text, p_status text, p_restaurant_id text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_table_id text;
+  v_table_restaurant_id text;
+  v_clean text;
 begin
   if p_status not in ('available', 'occupied', 'reserved') then
     raise exception 'Invalid table status: %', p_status;
   end if;
-  
+
+  v_clean := regexp_replace(coalesce(p_table_id, ''), '^table[\s\-_]*', '', 'i');
+
+  select id, restaurant_id into v_table_id, v_table_restaurant_id
+  from public.tables
+  where (p_restaurant_id is null or p_restaurant_id = '' or restaurant_id = p_restaurant_id)
+    and (id = p_table_id or id = ('table-' || v_clean) or number = p_table_id or (v_clean <> '' and number = v_clean))
+  order by case
+    when id = p_table_id then 0
+    when id = ('table-' || v_clean) then 1
+    else 2
+  end
+  limit 1;
+
+  if v_table_id is null then
+    return;
+  end if;
+
+  if auth.uid() is null and p_status <> 'occupied' then
+    raise exception 'Unauthorized: Only restaurant staff can change table status to %', p_status;
+  end if;
+
+  if auth.uid() is not null then
+    if not (public.belongs_to_restaurant(auth.uid(), v_table_restaurant_id) or public.is_super_admin(auth.uid())) then
+      raise exception 'Unauthorized: Staff does not belong to this restaurant';
+    end if;
+  end if;
+
   update public.tables
   set status = p_status, updated_at = now()
-  where id = p_table_id 
-     or number = p_table_id 
-     or number = replace(p_table_id, 'table-', '')
-     or id = ('table-' || p_table_id);
+  where id = v_table_id;
 end;
-$$ language plpgsql security definer;
+$$;
 
--- Grant execution permissions
-grant execute on function public.update_table_status(text, text) to anon, authenticated;
-
--- Secure RPC function to get only the scanned table row (for guest QR menu without exposing all tables)
+-- Secure RPC function to get only the scanned table row
 create or replace function public.get_scanned_table(p_table_id text)
-returns setof public.tables as $$
+returns setof public.tables
+language plpgsql
+stable security definer
+set search_path = public
+as $$
+declare
+  v_clean text;
 begin
+  v_clean := regexp_replace(coalesce(p_table_id, ''), '^table[\s\-_]*', '', 'i');
   return query
   select *
   from public.tables
   where id = p_table_id
+     or id = ('table-' || v_clean)
      or number = p_table_id
-     or number = replace(p_table_id, 'table-', '')
-     or id = ('table-' || p_table_id)
+     or (v_clean <> '' and number = v_clean)
+  order by case
+    when id = p_table_id then 0
+    when id = ('table-' || v_clean) then 1
+    else 2
+  end
   limit 1;
 end;
-$$ language plpgsql security definer;
+$$;
 
--- Secure RPC function to get public restaurant branding only (for guest QR menu without exposing GST or private settings)
+-- Secure RPC function to get public restaurant branding only
 create or replace function public.get_restaurant_public_profile(p_restaurant_id text)
 returns table (
   id text,
   name text,
-  tagline text,
-  currency text,
-  currency_symbol text,
-  tax_rate numeric,
-  service_charge_rate numeric,
-  logo text,
-  phone text,
   address text,
-  opening_time text,
-  closing_time text,
-  is_active boolean
-) as $$
+  phone text,
+  logo_url text,
+  tax_percentage numeric,
+  currency text,
+  opening_hours text,
+  closing_hours text,
+  theme_color text,
+  settings jsonb,
+  subscription_status text,
+  subscription_expires_at timestamp with time zone,
+  created_at timestamp with time zone
+)
+language plpgsql
+stable security definer
+set search_path = public
+as $$
 begin
   return query
-  select 
+  select
     r.id,
     r.name,
-    r.tagline,
-    r.currency,
-    r.currency_symbol,
-    r.tax_rate,
-    r.service_charge_rate,
-    r.logo,
-    r.phone,
     r.address,
-    r.opening_time,
-    r.closing_time,
-    r.is_active
+    r.phone,
+    r.logo_url,
+    r.tax_percentage,
+    r.currency,
+    r.opening_hours,
+    r.closing_hours,
+    r.theme_color,
+    r.settings,
+    r.subscription_status,
+    r.subscription_expires_at,
+    r.created_at
   from public.restaurants r
   where r.id = p_restaurant_id
   limit 1;
 end;
-$$ language plpgsql security definer;
+$$;
 
 -- Indexes for performance and scalability (tenant isolation and queries speed)
 create index if not exists idx_users_restaurant_id on public.users(restaurant_id);
@@ -509,11 +569,14 @@ execute function public.protect_user_roles();
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
 revoke execute on function public.protect_user_roles() from public, anon, authenticated;
 revoke execute on function public.is_admin(uuid) from public, anon;
-grant execute on function public.is_admin(uuid) to anon, authenticated, service_role;
-grant execute on function public.is_super_admin(uuid) to anon, authenticated, service_role;
-grant execute on function public.belongs_to_restaurant(uuid, text) to anon, authenticated, service_role;
-grant execute on function public.get_user_restaurant(uuid) to anon, authenticated, service_role;
-grant execute on function public.update_table_status(text, text) to anon, authenticated, service_role;
+grant execute on function public.is_admin(uuid) to authenticated, service_role;
+revoke execute on function public.is_super_admin(uuid) from public, anon;
+grant execute on function public.is_super_admin(uuid) to authenticated, service_role;
+revoke execute on function public.belongs_to_restaurant(uuid, text) from public, anon;
+grant execute on function public.belongs_to_restaurant(uuid, text) to authenticated, service_role;
+revoke execute on function public.get_user_restaurant(uuid) from public, anon;
+grant execute on function public.get_user_restaurant(uuid) to authenticated, service_role;
+grant execute on function public.update_table_status(text, text, text) to anon, authenticated, service_role;
 
 
 -- ====================================================

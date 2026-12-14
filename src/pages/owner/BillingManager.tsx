@@ -27,10 +27,11 @@ export const BillingManager: React.FC = () => {
     orders, 
     tables, 
     settings, 
+    notifications,
     addPaymentRecord, 
-    updateOrderStatus,
     updateTableStatus,
     saveOrder,
+    markNotificationRead,
     showToast,
     qzStatus,
     qzConfig,
@@ -184,7 +185,7 @@ export const BillingManager: React.FC = () => {
     });
   }, [billableGroups, queueFilter]);
 
-  const selectedGroup = billableGroups.find(g => g.id === selectedOrderId || g.key === selectedOrderId) || filteredBillableGroups[0];
+  const selectedGroup = filteredBillableGroups.find(g => g.id === selectedOrderId || g.key === selectedOrderId) || filteredBillableGroups[0];
 
   // Map selectedGroup to a synthesized consolidated RestaurantOrder for seamless printing & rendering
   const selectedOrder = useMemo((): RestaurantOrder | null => {
@@ -266,30 +267,50 @@ export const BillingManager: React.FC = () => {
         createdAt: new Date().toISOString()
       });
       
-      // 2. Mark all orders in this table session as completed
+      // 2. Mark all orders in this table session as completed cleanly (store consolidated totals only on primaryOrder to prevent double-counting)
       for (const ord of selectedGroup.orders) {
-        try {
-          const updatedOrd: RestaurantOrder = {
-            ...ord,
-            items: ord.id === primaryOrder.id ? selectedGroup.items : ord.items,
-            status: "completed" as const,
-            subtotal: ord.id === primaryOrder.id ? subtotal : ord.subtotal,
-            discount: ord.id === primaryOrder.id ? discountAmount : 0,
-            tax: ord.id === primaryOrder.id ? taxAmount : ord.tax,
-            grandTotal: ord.id === primaryOrder.id ? grandTotal : ord.grandTotal,
-          };
-          await saveOrder(updatedOrd);
-          await updateOrderStatus(ord.id, "completed");
-        } catch (itemErr) {
-          console.warn("Complete order item notice:", itemErr);
-        }
+        const isPrimary = ord.id === primaryOrder.id;
+        const updatedOrd: RestaurantOrder = isPrimary
+          ? {
+              ...ord,
+              items: selectedGroup.items,
+              status: "completed" as const,
+              subtotal,
+              discount: discountAmount,
+              tax: taxAmount,
+              grandTotal,
+            }
+          : {
+              ...ord,
+              items: [],
+              subtotal: 0,
+              discount: 0,
+              tax: 0,
+              grandTotal: 0,
+              orderNotes: [ord.orderNotes, `Merged into consolidated bill #${primaryOrder.orderNumber}`].filter(Boolean).join(" • "),
+              status: "completed" as const,
+            };
+        await saveOrder(updatedOrd);
       }
 
-      // 3. Mark dining table available
+      // 3. Mark dining table available & clear related table notifications
       if (!selectedGroup.isTakeaway && selectedGroup.tableId && selectedGroup.tableId !== "takeaway") {
         try {
           await updateTableStatus(selectedGroup.tableId, "available");
         } catch (_) {}
+
+        const cleanTableNum = selectedGroup.tableName.replace(/^table[\s\-_]*/i, "").trim().toLowerCase();
+        const relatedAlerts = notifications.filter(
+          (n) =>
+            !n.isRead &&
+            (n.tableId === selectedGroup.tableId ||
+              (cleanTableNum && n.tableName?.replace(/^table[\s\-_]*/i, "").trim().toLowerCase() === cleanTableNum))
+        );
+        for (const alert of relatedAlerts) {
+          try {
+            await markNotificationRead(alert.id);
+          } catch (_) {}
+        }
       }
 
       showToast(`${selectedGroup.tableName} settled successfully via ${paymentMethod.toUpperCase()}!`, "success");

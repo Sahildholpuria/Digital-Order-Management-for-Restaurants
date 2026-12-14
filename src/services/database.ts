@@ -481,6 +481,10 @@ const mapPaymentToDb = (model: PaymentRecord, restaurantId: string) => ({
   order_id: model.orderId,
   order_number: model.orderNumber,
   table_name: sanitizeOrderTableName(model.tableName, undefined),
+  ...(model.orderType && { order_type: model.orderType }),
+  ...(model.customerName && { customer_name: model.customerName }),
+  ...(model.customerPhone && { customer_phone: model.customerPhone }),
+  ...(model.tokenNumber && { token_number: model.tokenNumber }),
   subtotal: model.subtotal,
   tax: model.tax,
   discount: model.discount,
@@ -905,38 +909,12 @@ export const dbService = {
           return data.restaurant_id;
         }
 
-        // 2. Fallback match on clean table number (e.g. table-1 => 1)
-        const cleanNumber = tableId.replace(/^table[\s\-_]*/i, '');
-        if (cleanNumber) {
-          const { data: dataNum } = await supabase
-            .from('tables')
-            .select('restaurant_id')
-            .eq('number', cleanNumber)
-            .maybeSingle();
+        // 2. Fallback match if tableId is actually a restaurant_id or slug (e.g. /menu/demo-restaurant) via public RPC
+        const { data: publicRest, error: publicRestErr } = await supabase
+          .rpc('get_restaurant_public_profile', { p_restaurant_id: tableId });
 
-          if (dataNum?.restaurant_id) {
-            return dataNum.restaurant_id;
-          }
-        }
-
-        // 3. Fallback match if tableId is actually a restaurant_id or slug (e.g. /menu/demo-restaurant)
-        const { data: dataRest } = await supabase
-          .from('restaurants')
-          .select('id')
-          .eq('id', tableId)
-          .maybeSingle();
-
-        if (dataRest?.id) {
-          return dataRest.id;
-        }
-
-        // 4. Robust fallback: if single restaurant active in database, resolve to it so guests are never blocked
-        const { data: singleRest } = await supabase
-          .from('restaurants')
-          .select('id')
-          .limit(2);
-        if (singleRest && singleRest.length === 1) {
-          return singleRest[0].id;
+        if (!publicRestErr && Array.isArray(publicRest) && publicRest.length > 0 && publicRest[0].id) {
+          return publicRest[0].id;
         }
 
         return null;
@@ -1038,13 +1016,31 @@ export const dbService = {
 
   async getOrder(restaurantId: string, orderId: string): Promise<RestaurantOrder | null> {
     if (isSupabaseConfigured) {
-      const { data, error } = await supabase
+      let query = supabase
         .from('orders')
         .select('*')
-        .eq('id', orderId)
-        .maybeSingle();
-      if (error || !data) return null;
-      return mapOrderToFrontend(data);
+        .eq('id', orderId);
+      if (restaurantId) {
+        query = query.eq('restaurant_id', restaurantId);
+      }
+      const { data, error } = await query.maybeSingle();
+      if (!error && data) {
+        return mapOrderToFrontend(data);
+      }
+
+      // Guest fallback via scoped single-order RPC
+      try {
+        const { data: guestRows, error: rpcErr } = await supabase
+          .rpc('get_guest_order', {
+            p_order_id: orderId,
+            p_restaurant_id: restaurantId || null
+          });
+        if (!rpcErr && Array.isArray(guestRows) && guestRows.length > 0) {
+          return mapOrderToFrontend(guestRows[0]);
+        }
+      } catch (_) {}
+
+      return null;
     } else {
       const data = localStorage.getItem('restaurant_orders');
       const parsed: any[] = data ? JSON.parse(data) : [];
@@ -1101,7 +1097,7 @@ export const dbService = {
       const data = localStorage.getItem('restaurant_notifications');
       const parsed: any[] = data ? JSON.parse(data) : [];
       const filtered = parsed.filter((n: any) => !n.restaurant_id || n.restaurant_id === restaurantId || n.restaurantId === restaurantId);
-      return parsed.map(mapNotificationToFrontend);
+      return filtered.map(mapNotificationToFrontend);
     }
   },
 
@@ -1369,6 +1365,9 @@ export const dbService = {
       // Use the Edge Function which uses admin.createUser() — no confirmation email sent
       const { data: { session } } = await supabase.auth.getSession();
       const accessToken = session?.access_token;
+      if (!accessToken) {
+        throw new Error('Active login session required to create staff users.');
+      }
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 
       const response = await fetch(`${supabaseUrl}/functions/v1/create-staff-user`, {
@@ -1615,28 +1614,22 @@ export const dbService = {
   async updateTableStatus(restaurantId: string, tableId: string, status: string): Promise<void> {
     const cleanNum = tableId.replace(/^table-/i, '');
     if (isSupabaseConfigured) {
-      try {
-        const { error } = await supabase.rpc('update_table_status', {
-          p_table_id: tableId,
-          p_status: status
-        });
-        if (error) throw error;
-      } catch (rpcErr) {
-        // Fallback: try with cleanNum or direct table update
-        try {
-          await supabase.rpc('update_table_status', {
-            p_table_id: cleanNum,
-            p_status: status
-          });
-        } catch (_) {}
-
-        try {
-          await supabase
+      const { error } = await supabase.rpc('update_table_status', {
+        p_table_id: tableId,
+        p_status: status,
+        p_restaurant_id: restaurantId || null
+      });
+      if (error) {
+        if (restaurantId) {
+          const { error: directErr } = await supabase
             .from('tables')
             .update({ status, updated_at: new Date().toISOString() })
             .eq('restaurant_id', restaurantId)
             .or(`id.eq.${tableId},number.eq.${cleanNum}`);
-        } catch (_) {}
+          if (directErr) throw directErr;
+        } else {
+          throw error;
+        }
       }
     } else {
       const data = localStorage.getItem('restaurant_tables');
@@ -2034,45 +2027,41 @@ export const dbService = {
   },
 
   async saveOrder(restaurantId: string, order: RestaurantOrder): Promise<void> {
-    // 1. Always guarantee local persistence first for 100% reliable offline/slow network operations
-    const data = localStorage.getItem('restaurant_orders');
-    const orders: any[] = data ? JSON.parse(data) : [];
-    const itemWithTenant = { ...order, restaurant_id: restaurantId };
-    const index = orders.findIndex(o => o.id === order.id);
-    if (index > -1) {
-      orders[index] = itemWithTenant;
-    } else {
-      orders.unshift(itemWithTenant);
+    // 1. Persist bounded cache locally first without letting storage quota block DB sync
+    try {
+      const data = localStorage.getItem('restaurant_orders');
+      const orders: any[] = data ? JSON.parse(data) : [];
+      const itemWithTenant = { ...order, restaurant_id: restaurantId };
+      const index = orders.findIndex(o => o.id === order.id);
+      if (index > -1) {
+        orders[index] = itemWithTenant;
+      } else {
+        orders.unshift(itemWithTenant);
+      }
+      localStorage.setItem('restaurant_orders', JSON.stringify(orders.slice(0, 150)));
+      notifyLocalSubscribers();
+    } catch (storageErr) {
+      console.warn('Local order cache skipped (storage limit):', storageErr);
     }
-    localStorage.setItem('restaurant_orders', JSON.stringify(orders));
-    notifyLocalSubscribers();
 
-    // 2. If Supabase is connected, sync to remote Postgres database
+    // 2. Sync to remote Postgres database and throw on failure so offline queue preserves the KOT
     if (isSupabaseConfigured && restaurantId) {
       const dbOrder = mapOrderToDb(order, restaurantId);
-      try {
-        const { error: insertError } = await supabase
-          .from('orders')
-          .insert(dbOrder);
-        
-        if (insertError) {
-          // If duplicate primary key (e.g. updating an existing order / status changes), perform update
-          if (insertError.code === '23505' || insertError.message?.includes('duplicate key') || insertError.message?.includes('unique') || insertError.message?.includes('already exists')) {
-            const { error: updateError } = await supabase
-              .from('orders')
-              .update(dbOrder)
-              .eq('id', order.id);
-            if (updateError) console.warn('Supabase update order error:', updateError);
-          } else {
-            // Attempt upsert fallback
-            const { error: upsertError } = await supabase
-              .from('orders')
-              .upsert(dbOrder);
-            if (upsertError) console.warn('Supabase upsert order error:', upsertError);
-          }
+      const { error: insertError } = await supabase
+        .from('orders')
+        .insert(dbOrder);
+
+      if (insertError) {
+        if (insertError.code === '23505' || insertError.message?.includes('duplicate key') || insertError.message?.includes('unique') || insertError.message?.includes('already exists')) {
+          const { error: updateError } = await supabase
+            .from('orders')
+            .update(dbOrder)
+            .eq('id', order.id)
+            .eq('restaurant_id', restaurantId);
+          if (updateError) throw updateError;
+        } else {
+          throw insertError;
         }
-      } catch (err) {
-        console.warn('Supabase saveOrder exception (persisted locally):', err);
       }
     }
   },
@@ -2452,6 +2441,15 @@ export const dbService = {
     if (isSupabaseConfigured) {
       const list = await this.getAnnouncements();
       const existing = list.find(a => a.id === id);
+      if (!existing && (updates.title === undefined || updates.message === undefined)) {
+        const dbRow = mapAnnouncementToDb(updates);
+        const { error } = await supabase
+          .from('announcements')
+          .update(dbRow)
+          .eq('id', id);
+        if (error) throw new Error(error.message || 'Database error updating announcement');
+        return;
+      }
       const merged = { ...existing, ...updates, id };
       const { data: rpcData, error: rpcError } = await supabase.rpc('publish_broadcast_announcement', {
         p_id: id,

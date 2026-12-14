@@ -136,15 +136,41 @@ export const ROLE_PROFILES: Record<UserRole, RoleProfile> = {
   },
 };
 
+const RESTRICTED_FALLBACK_PROFILE: RoleProfile = {
+  role: 'waiter',
+  label: 'Restricted Staff',
+  badge: 'Restricted',
+  badgeBg: 'bg-slate-500/10 dark:bg-slate-500/20',
+  badgeText: 'text-slate-600 dark:text-slate-400',
+  badgeBorder: 'border-slate-500/30',
+  description: 'Restricted fallback profile when no valid staff role is assigned.',
+  allowedTabs: ['help'],
+  defaultTab: 'help',
+  canEditRestaurantSettings: false,
+  canManageSubscription: false,
+  canManageStaff: false,
+  canEditMenu: false,
+  canEditPrices: false,
+  canToggleItemAvailability: false,
+  canSettleBills: false,
+  canViewReports: false,
+  canPunchOrders: false,
+  canAccessWaiterConsole: false,
+  canAccessKDS: false,
+};
+
 export const getRoleProfile = (role?: UserRole | string): RoleProfile => {
-  if (role && role in ROLE_PROFILES) {
+  if (role && Object.prototype.hasOwnProperty.call(ROLE_PROFILES, role)) {
     return ROLE_PROFILES[role as UserRole];
   }
-  return ROLE_PROFILES.admin;
+  return RESTRICTED_FALLBACK_PROFILE;
 };
 
 export const isTabAllowedForRole = (role: UserRole | undefined, tabId: string): boolean => {
   if (tabId === 'help') return true;
+  if (!role || !Object.prototype.hasOwnProperty.call(ROLE_PROFILES, role)) {
+    return false;
+  }
   const profile = getRoleProfile(role);
   return profile.allowedTabs.includes(tabId);
 };

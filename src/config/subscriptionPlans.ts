@@ -154,12 +154,11 @@ export const getSubscriptionPlans = (): SubscriptionPlan[] => {
 export const SAAS_SUBSCRIPTION_PLANS: SubscriptionPlan[] = getSubscriptionPlans();
 
 /**
- * Validates and retrieves plan by id with dynamic pricing
+ * Retrieves plan by id with dynamic pricing (returns undefined for unknown plan IDs)
  */
-export const getPlanById = (id: string): SubscriptionPlan => {
+export const getPlanById = (id: string): SubscriptionPlan | undefined => {
   const plans = getSubscriptionPlans();
-  const found = plans.find(p => p.id === id);
-  return found || plans[0];
+  return plans.find(p => p.id === id);
 };
 
 /**
@@ -269,7 +268,17 @@ export const getRenewalEligibility = (
     };
   }
 
-  if (daysLeft !== null && daysLeft <= 15) {
+  if (daysLeft === null) {
+    return {
+      canRenew: true,
+      daysLeft: null,
+      daysUntilRenewalOpens: 0,
+      renewalOpenDate: null,
+      reason: "Renewal available"
+    };
+  }
+
+  if (daysLeft <= 15) {
     return {
       canRenew: true,
       daysLeft,
@@ -283,7 +292,7 @@ export const getRenewalEligibility = (
     ? new Date(subscriptionExpiresAt).getTime()
     : Date.now();
   const renewalOpenDate = new Date(expiryTime - 15 * 24 * 60 * 60 * 1000);
-  const daysUntilRenewalOpens = daysLeft !== null ? daysLeft - 15 : 0;
+  const daysUntilRenewalOpens = daysLeft - 15;
 
   return {
     canRenew: false,
@@ -302,7 +311,7 @@ export const getRazorpayKeyId = (): string => {
   if (stored && stored.trim()) return stored.trim();
   const envKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
   if (envKey && envKey.trim()) return envKey.trim();
-  return "rzp_test_TgfMcpEjORTFSS";
+  return "";
 };
 
 export const setRazorpayKeyId = (keyId: string): void => {
@@ -313,13 +322,27 @@ export const setRazorpayKeyId = (keyId: string): void => {
   localStorage.setItem(RAZORPAY_KEY_ID_STORAGE, keyId.trim());
 };
 
+let razorpayLoadPromise: Promise<boolean> | null = null;
+
 /**
- * Dynamically loads the official Razorpay Checkout v1 script securely
+ * Dynamically loads the official Razorpay Checkout v1 script securely (deduplicated)
  */
 export const loadRazorpayScript = (): Promise<boolean> => {
-  return new Promise((resolve) => {
-    if ((window as any).Razorpay) {
-      resolve(true);
+  if ((window as any).Razorpay) {
+    return Promise.resolve(true);
+  }
+  if (razorpayLoadPromise) {
+    return razorpayLoadPromise;
+  }
+
+  razorpayLoadPromise = new Promise((resolve) => {
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]') as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true), { once: true });
+      existing.addEventListener("error", () => {
+        razorpayLoadPromise = null;
+        resolve(false);
+      }, { once: true });
       return;
     }
 
@@ -329,27 +352,11 @@ export const loadRazorpayScript = (): Promise<boolean> => {
     script.onload = () => resolve(true);
     script.onerror = () => {
       console.warn("Failed to load Razorpay script from CDN.");
+      razorpayLoadPromise = null;
       resolve(false);
     };
     document.body.appendChild(script);
   });
-};
 
-// Super Admin credentials configuration helpers
-const RAZORPAY_SECRET_STORAGE = "saas_razorpay_key_secret";
-
-export const getRazorpayKeySecret = (): string => {
-  const stored = localStorage.getItem(RAZORPAY_SECRET_STORAGE);
-  if (stored && stored.trim()) return stored.trim();
-  const envSecret = (import.meta as any).env?.VITE_RAZORPAY_KEY_SECRET;
-  if (envSecret && envSecret.trim()) return envSecret.trim();
-  return "";
-};
-
-export const setRazorpayKeySecret = (secret: string): void => {
-  if (!secret || !secret.trim()) {
-    localStorage.removeItem(RAZORPAY_SECRET_STORAGE);
-    return;
-  }
-  localStorage.setItem(RAZORPAY_SECRET_STORAGE, secret.trim());
+  return razorpayLoadPromise;
 };

@@ -1,8 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRestaurant } from '../../context/RestaurantContext';
-import { Clock, Check, UtensilsCrossed, ChevronLeft, RefreshCw, Flame, CheckCircle } from 'lucide-react';
-import { OrderStatus } from '../../types';
-import { translations, Language } from '../../translations';
+import { dbService } from '../../services/database';
+import { Clock, Check, UtensilsCrossed, ChevronLeft, AlertCircle } from 'lucide-react';
+import { OrderStatus, RestaurantOrder } from '../../types';
 import { PageLoader } from '../../components/PageLoader';
 import { Backdrop } from '../../components/common/Backdrop';
 
@@ -12,7 +12,26 @@ interface OrderTrackerProps {
 }
 
 export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) => {
-  const { orders, settings, setCurrentTableById, currentTable, t, lang } = useRestaurant();
+  const { orders, restaurantId, settings, setCurrentTableById, currentTable, t } = useRestaurant();
+  const [fetchedOrder, setFetchedOrder] = useState<RestaurantOrder | null>(() => {
+    try {
+      const saved = sessionStorage.getItem(`guest_order_${orderId}`);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [hasFetchedRemote, setHasFetchedRemote] = useState(false);
+
+  const navigateBackToMenu = () => {
+    const target = `/menu/${tableId}`;
+    try {
+      window.history.pushState(null, '', target);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } catch (_) {
+      window.location.pathname = target;
+    }
+  };
 
   useEffect(() => {
     if (tableId) {
@@ -20,7 +39,40 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
     }
   }, [tableId]);
 
-  const order = orders.find(o => o.id === orderId);
+  const contextOrder = orders.find(o => o.id === orderId);
+  const order = contextOrder || fetchedOrder;
+
+  useEffect(() => {
+    let cancelled = false;
+    let pollTimer: any = null;
+
+    const loadOrderStatus = async () => {
+      try {
+        const remote = await dbService.getOrder(restaurantId || '', orderId);
+        if (!cancelled) {
+          if (remote) {
+            setFetchedOrder(remote);
+            try {
+              sessionStorage.setItem(`guest_order_${orderId}`, JSON.stringify(remote));
+            } catch (_) {}
+          }
+          setHasFetchedRemote(true);
+        }
+      } catch (_) {
+        if (!cancelled) setHasFetchedRemote(true);
+      }
+    };
+
+    loadOrderStatus();
+    if (!order || !['completed', 'cancelled'].includes(order.status)) {
+      pollTimer = setInterval(loadOrderStatus, 8000);
+    }
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearInterval(pollTimer);
+    };
+  }, [orderId, restaurantId, order?.status]);
 
   // Status timeline nodes
   const statuses: { label: string; value: OrderStatus; desc: string }[] = [
@@ -40,6 +92,29 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
   const currentStatusIndex = order ? getStatusIndex(order.status) : 0;
 
   if (!order) {
+    if (hasFetchedRemote) {
+      return (
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
+          <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl p-8 shadow-glass border border-slate-100 dark:border-slate-800 space-y-4">
+            <div className="w-14 h-14 bg-rose-500/10 text-rose-500 rounded-2xl flex items-center justify-center mx-auto">
+              <AlertCircle className="w-7 h-7" />
+            </div>
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">Order Not Found</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              We could not locate this order reference. It may have expired or been cleared.
+            </p>
+            <button
+              type="button"
+              onClick={navigateBackToMenu}
+              className="mt-2 text-sm font-semibold text-brand-600 dark:text-brand-400 flex items-center gap-1 mx-auto cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" /> {t.backToMenu}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
         <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl p-8 shadow-glass border border-slate-100 dark:border-slate-800">
@@ -50,8 +125,9 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
             subtext={t.checkingKitchen || "Checking kitchen display system"} 
           />
           <button 
-            onClick={() => window.location.pathname = `/menu/${tableId}`}
-            className="mt-4 text-sm font-semibold text-brand-600 dark:text-brand-400 flex items-center gap-1 mx-auto"
+            type="button"
+            onClick={navigateBackToMenu}
+            className="mt-4 text-sm font-semibold text-brand-600 dark:text-brand-400 flex items-center gap-1 mx-auto cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" /> {t.backToMenu}
           </button>
@@ -82,7 +158,8 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
       <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-xl border-b border-[var(--card-edge)] px-4 py-3">
         <div className="max-w-md md:max-w-4xl mx-auto flex items-center gap-3">
           <button 
-            onClick={() => window.location.pathname = `/menu/${tableId}`}
+            type="button"
+            onClick={navigateBackToMenu}
             className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer" aria-label="Back to menu"
           >
             <ChevronLeft className="w-6 h-6 text-slate-655" />
@@ -177,16 +254,21 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
                 </div>
                 
                 <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl text-right">
-                  <p className="text-[10px] text-slate-455 font-bold uppercase">Table</p>
+                  <p className="text-[10px] text-slate-455 font-bold uppercase">
+                    {order.orderType === 'takeaway' ? 'Takeaway' : 'Table'}
+                  </p>
                   <p className="text-base font-extrabold text-slate-800 dark:text-slate-100">
                     {(() => {
+                      if (order.orderType === 'takeaway') {
+                        return order.tokenNumber ? `#${order.tokenNumber}` : 'Pickup';
+                      }
                       if (currentTable?.number) {
                         const clean = currentTable.number.replace(/^table[\s\-_]*/i, '').trim();
                         if (clean && !/^\d{7,}$/.test(clean)) return clean;
                       }
                       const cleanId = tableId ? tableId.replace(/^table[\s\-_]*/i, '').trim() : '';
                       if (cleanId && !/^\d{7,}$/.test(cleanId)) return cleanId;
-                      return '1';
+                      return order.tableName?.replace(/^table[\s\-_]*/i, '').trim() || '1';
                     })()}
                   </p>
                 </div>
@@ -231,6 +313,12 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
                     <span>{t.subtotal}</span>
                     <span>{settings?.currency || '₹'}{order.subtotal.toFixed(0)}</span>
                   </div>
+                  {(order.discount || 0) > 0 && (
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                      <span>{t.discount || 'Discount'}</span>
+                      <span>-{settings?.currency || '₹'}{order.discount.toFixed(0)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between">
                     <span>{t.tax}</span>
                     <span>{settings?.currency || '₹'}{order.tax.toFixed(0)}</span>
@@ -244,7 +332,8 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
             </div>
 
             <button 
-              onClick={() => window.location.pathname = `/menu/${tableId}`}
+              type="button"
+              onClick={navigateBackToMenu}
               className="w-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:border dark:border-slate-800 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300 font-semibold py-4 px-6 rounded-2xl transition-all text-sm cursor-pointer"
             >
               {t.addMoreItems}

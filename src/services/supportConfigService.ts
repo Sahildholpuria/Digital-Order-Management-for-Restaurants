@@ -101,16 +101,15 @@ export const supportConfigService = {
 
     // 4. Persist to Supabase
     if (isSupabaseConfigured) {
-      try {
-        await supabase
-          .from("system_config")
-          .upsert({
-            key: "support_channels_config",
-            value: updated,
-            updated_at: new Date().toISOString(),
-          });
-      } catch (err) {
-        console.warn("Notice persisting support config to Supabase:", err);
+      const { error } = await supabase
+        .from("system_config")
+        .upsert({
+          key: "support_channels_config",
+          value: updated,
+          updated_at: new Date().toISOString(),
+        });
+      if (error) {
+        throw new Error(error.message || "Failed to persist support config to Supabase.");
       }
     }
 

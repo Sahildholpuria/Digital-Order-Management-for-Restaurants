@@ -81,15 +81,19 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     };
   }, []);
 
-  // Proactively fetch latest pricing from Supabase whenever modal opens
+  // Proactively reset modal state and fetch latest pricing from Supabase whenever modal opens
   useEffect(() => {
     if (isOpen) {
+      setErrorMessage(null);
+      setPaymentSuccess(null);
+      setIsProcessing(false);
+      setSelectedPlanId(currentPlan === "starter" ? "starter" : "pro");
       setPlans(getSubscriptionPlans());
       subscriptionService.getCustomPricing(true).then(() => {
         setPlans(getSubscriptionPlans());
       }).catch(() => {});
     }
-  }, [isOpen]);
+  }, [isOpen, currentPlan]);
 
   if (!isOpen) return null;
 
@@ -220,17 +224,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               onSuccess(result.newExpiresAt, selectedPlan);
             }
           } catch (err: any) {
-            console.warn("Sandbox renewal background notice:", err);
-            const fallbackExpiry = calculatedNewExpiry.toISOString();
-            setPaymentSuccess({
-              paymentId: mockPaymentId,
-              newExpiresAt: fallbackExpiry,
-              paidAt: new Date().toISOString(),
-              plan: selectedPlan
-            });
-            if (onSuccess) {
-              onSuccess(fallbackExpiry, selectedPlan);
-            }
+            console.error("Sandbox renewal failed:", err);
+            setErrorMessage(
+              "Sandbox payment failed to save: " + (err?.message || String(err))
+            );
           } finally {
             setIsProcessing(false);
           }

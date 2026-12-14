@@ -3,9 +3,9 @@
  * Optimized for Ultra-Fast Loading on Slow 2G/3G Cellular & Offline Networks.
  */
 
-const CACHE_NAME = 'restaurants-os-v8';
-const STATIC_ASSETS_CACHE = 'restaurants-os-static-v8';
-const IMAGE_CACHE_NAME = 'restaurants-os-images-v2';
+const CACHE_NAME = 'restaurants-os-v9';
+const STATIC_ASSETS_CACHE = 'restaurants-os-static-v9';
+const IMAGE_CACHE_NAME = 'restaurants-os-images-v3';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -31,17 +31,19 @@ self.addEventListener('install', (event) => {
 // Activate Event: Clear outdated caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (![CACHE_NAME, STATIC_ASSETS_CACHE, IMAGE_CACHE_NAME].includes(key)) {
-            return caches.delete(key);
-          }
-        })
-      );
-    })
+    Promise.all([
+      caches.keys().then((keys) => {
+        return Promise.all(
+          keys.map((key) => {
+            if (![CACHE_NAME, STATIC_ASSETS_CACHE, IMAGE_CACHE_NAME].includes(key)) {
+              return caches.delete(key);
+            }
+          })
+        );
+      }),
+      self.clients.claim(),
+    ])
   );
-  self.clients.claim();
 });
 
 // Helper: Fetch with timeout for slow networks
@@ -89,11 +91,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Images & Food Photos (Unsplash, Supabase Storage, Cloudinary, Local Assets)
+  // 2. Images & Food Photos ONLY (Never cache Supabase REST/Auth/RPC endpoints)
   if (
     url.pathname.match(/\.(png|jpg|jpeg|svg|webp|gif|ico)$/i) ||
     url.hostname.includes('unsplash.com') ||
-    url.hostname.includes('supabase.co') ||
+    (url.hostname.includes('supabase.co') && url.pathname.startsWith('/storage/v1/object/public/')) ||
     url.hostname.includes('cloudinary.com')
   ) {
     event.respondWith(
@@ -159,7 +161,7 @@ self.addEventListener('fetch', (event) => {
             }
             return networkRes;
           })
-          .catch(() => cached);
+          .catch(() => cached || new Response('', { status: 503, statusText: 'Offline' }));
 
         return cached || fetchPromise;
       })

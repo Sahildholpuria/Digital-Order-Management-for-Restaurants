@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { QRCodeCanvas } from "qrcode.react";
 import { RestaurantTable, RestaurantOrder, OrderItem, PaymentRecord } from "../../types";
@@ -64,7 +64,6 @@ export const AtTableSettlementModal: React.FC<AtTableSettlementModalProps> = ({
     settings,
     addPaymentRecord,
     saveOrder,
-    updateOrderStatus,
     updateTableStatus,
     markNotificationRead,
     notifications,
@@ -83,8 +82,23 @@ export const AtTableSettlementModal: React.FC<AtTableSettlementModalProps> = ({
     settings?.paymentQrType === "custom" && settings?.paymentQrImage ? "custom" : "dynamic"
   );
 
+  // Reset per-settlement form inputs whenever modal opens or switches table/order
+  useEffect(() => {
+    if (isOpen) {
+      setPaymentMethod("upi");
+      setDiscountPercent(0);
+      setCustomDiscountAmt("");
+      setCashTendered("");
+      setCustomerName(takeawayOrder?.customerName || "");
+      setCustomerPhone(takeawayOrder?.customerPhone || "");
+      setSelectedQrTab(
+        settings?.paymentQrType === "custom" && settings?.paymentQrImage ? "custom" : "dynamic"
+      );
+    }
+  }, [isOpen, table?.id, takeawayOrder?.id, settings?.paymentQrType, settings?.paymentQrImage]);
+
   const currency = settings?.currency || "₹";
-  const taxPercentage = settings?.taxPercentage !== undefined ? settings.taxPercentage : 5;
+  const taxPercentage = settings?.taxPercentage ?? 0;
   const upiId = settings?.upiId || "merchant@upi";
 
   // Find all active orders for this table or takeaway
@@ -218,19 +232,30 @@ export const AtTableSettlementModal: React.FC<AtTableSettlementModalProps> = ({
       };
       await addPaymentRecord(paymentRecord);
 
-      // 2. Mark all active orders for this table as completed
+      // 2. Mark all active orders for this table as completed (store consolidated totals only on primaryOrder to avoid double-counting)
       for (const order of activeOrders) {
-        const settledOrder: RestaurantOrder = {
-          ...order,
-          items: order.id === primaryOrder.id ? consolidatedItems : order.items,
-          subtotal: order.id === primaryOrder.id ? subtotal : order.subtotal,
-          discount: order.id === primaryOrder.id ? discountAmount : 0,
-          tax: order.id === primaryOrder.id ? taxAmount : order.tax,
-          grandTotal: order.id === primaryOrder.id ? grandTotal : order.grandTotal,
-          status: "completed",
-        };
+        const isPrimary = order.id === primaryOrder.id;
+        const settledOrder: RestaurantOrder = isPrimary
+          ? {
+              ...order,
+              items: consolidatedItems,
+              subtotal,
+              discount: discountAmount,
+              tax: taxAmount,
+              grandTotal,
+              status: "completed",
+            }
+          : {
+              ...order,
+              items: [],
+              subtotal: 0,
+              discount: 0,
+              tax: 0,
+              grandTotal: 0,
+              orderNotes: [order.orderNotes, `Merged into consolidated bill #${primaryOrder.orderNumber}`].filter(Boolean).join(" • "),
+              status: "completed",
+            };
         await saveOrder(settledOrder);
-        await updateOrderStatus(order.id, "completed");
       }
 
       // 3. Automatically free table if dine-in
@@ -238,10 +263,14 @@ export const AtTableSettlementModal: React.FC<AtTableSettlementModalProps> = ({
         await updateTableStatus(table.id, "available");
       }
 
-      // 4. Mark any related table notifications as read
-      const tableAlerts = notifications.filter(
-        (n) => !n.isRead && (n.tableId === table?.id || (table && n.message.includes(`Table ${table.number}`)))
-      );
+      // 4. Mark any related table notifications as read (exact match to avoid Table 1 matching Table 10)
+      const targetNumClean = table ? String(table.number).replace(/^table[\s\-_]*/i, "").trim().toLowerCase() : "";
+      const tableAlerts = notifications.filter((n) => {
+        if (n.isRead || !table) return false;
+        if (n.tableId === table.id) return true;
+        const notifClean = (n.tableName || "").replace(/^table[\s\-_]*/i, "").trim().toLowerCase();
+        return targetNumClean !== "" && notifClean === targetNumClean;
+      });
       for (const alert of tableAlerts) {
         await markNotificationRead(alert.id);
       }
@@ -466,7 +495,7 @@ export const AtTableSettlementModal: React.FC<AtTableSettlementModalProps> = ({
                           : "text-purple-700 dark:text-purple-300 hover:bg-purple-500/20"
                       }`}
                     >
-                      ⚡ Dynamic Amount (₹{grandTotal.toFixed(0)})
+                      ⚡ Dynamic Amount ({currency}{grandTotal.toFixed(2)})
                     </button>
                     <button
                       type="button"
@@ -486,8 +515,8 @@ export const AtTableSettlementModal: React.FC<AtTableSettlementModalProps> = ({
                   <QrCode className="w-4 h-4" />
                   <span>
                     {selectedQrTab === "custom" && settings?.paymentQrImage
-                      ? `Merchant Standee QR (Pay ${currency}${grandTotal.toFixed(0)})`
-                      : `Scan to Pay at Table (${currency}${grandTotal.toFixed(0)})`}
+                      ? `Merchant Standee QR (Pay ${currency}${grandTotal.toFixed(2)})`
+                      : `Scan to Pay at Table (${currency}${grandTotal.toFixed(2)})`}
                   </span>
                 </div>
 

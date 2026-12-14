@@ -81,7 +81,7 @@ export const subscriptionService = {
         }
 
         const { data, error } = await query;
-        if (!error && data && Array.isArray(data) && data.length > 0) {
+        if (!error && Array.isArray(data)) {
           return data.map((row: any) => ({
             id: row.id,
             restaurantId: row.restaurant_id,
@@ -168,7 +168,7 @@ export const subscriptionService = {
     }
 
     if (processedPaymentIds.has(razorpayPaymentId)) {
-      console.warn("Idempotency notice: Payment ID already processed in this session:", razorpayPaymentId);
+      throw new Error(`Duplicate submission blocked: Payment ${razorpayPaymentId} is already processed.`);
     }
     processedPaymentIds.add(razorpayPaymentId);
 
@@ -193,51 +193,32 @@ export const subscriptionService = {
     };
 
     if (isSupabaseConfigured) {
-      try {
-        const { data: rpcData, error: rpcError } = await supabase.rpc(
-          "process_secure_subscription_payment",
-          {
-            p_id: paymentRecord.id,
-            p_restaurant_id: restaurantId,
-            p_restaurant_name: restaurantName,
-            p_plan_id: verifiedPlan.id,
-            p_plan_name: verifiedPlan.name,
-            p_amount: verifiedPlan.price,
-            p_currency: "INR",
-            p_duration_months: verifiedPlan.durationMonths,
-            p_razorpay_payment_id: razorpayPaymentId,
-            p_razorpay_order_id: razorpayOrderId || null,
-            p_paid_at: paymentRecord.paidAt,
-            p_expires_at: newExpiresAtIso
-          }
-        );
-
-        if (rpcError) {
-          console.warn("Secure RPC notice, falling back to direct table update:", rpcError);
-          await supabase.from("subscription_payments").insert({
-            id: paymentRecord.id,
-            restaurant_id: paymentRecord.restaurantId,
-            restaurant_name: paymentRecord.restaurantName,
-            plan_id: paymentRecord.planId,
-            plan_name: paymentRecord.planName,
-            amount: paymentRecord.amount,
-            currency: paymentRecord.currency,
-            duration_months: paymentRecord.durationMonths,
-            razorpay_payment_id: paymentRecord.razorpayPaymentId,
-            razorpay_order_id: paymentRecord.razorpayOrderId,
-            status: paymentRecord.status,
-            paid_at: paymentRecord.paidAt,
-            expires_at: paymentRecord.expiresAt
-          });
-
-          await dbService.updateRestaurantSubscription(restaurantId, {
-            subscriptionStatus: "active",
-            planType: verifiedPlan.id,
-            subscriptionExpiresAt: newExpiresAtIso
-          });
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        "process_secure_subscription_payment",
+        {
+          p_id: paymentRecord.id,
+          p_restaurant_id: restaurantId,
+          p_restaurant_name: restaurantName,
+          p_plan_id: verifiedPlan.id,
+          p_plan_name: verifiedPlan.name,
+          p_amount: verifiedPlan.price,
+          p_currency: "INR",
+          p_duration_months: verifiedPlan.durationMonths,
+          p_razorpay_payment_id: razorpayPaymentId,
+          p_razorpay_order_id: razorpayOrderId || null,
+          p_paid_at: paymentRecord.paidAt,
+          p_expires_at: newExpiresAtIso
         }
-      } catch (dbErr) {
-        console.warn("Supabase background update notice (using offline local state):", dbErr);
+      );
+
+      if (rpcError) {
+        processedPaymentIds.delete(razorpayPaymentId);
+        throw new Error(rpcError.message || "Failed to process subscription renewal in database.");
+      }
+
+      if (rpcData && rpcData.success === false) {
+        processedPaymentIds.delete(razorpayPaymentId);
+        throw new Error(rpcData.message || "Subscription payment rejected by server.");
       }
     }
 
@@ -347,16 +328,15 @@ export const subscriptionService = {
 
     // 3. Supabase Remote Persistence
     if (isSupabaseConfigured) {
-      try {
-        await supabase
-          .from("system_config")
-          .upsert({
-            key: "subscription_plans_custom_pricing",
-            value: cleanPricing,
-            updated_at: new Date().toISOString()
-          });
-      } catch (err) {
-        console.warn("Notice updating custom pricing in Supabase:", err);
+      const { error } = await supabase
+        .from("system_config")
+        .upsert({
+          key: "subscription_plans_custom_pricing",
+          value: cleanPricing,
+          updated_at: new Date().toISOString()
+        });
+      if (error) {
+        throw new Error(error.message || "Failed to update custom pricing in Supabase.");
       }
     }
   },
@@ -417,17 +397,19 @@ export const subscriptionService = {
             },
             (payload: any) => {
               if (payload.new && payload.new.value) {
-                const parsed = typeof payload.new.value === "string" ? JSON.parse(payload.new.value) : payload.new.value;
-                if (parsed.starterPrice && parsed.proPrice) {
-                  const pricing: CustomPlanPricing = {
-                    starterPrice: Number(parsed.starterPrice) || 2999,
-                    starterDurationMonths: Number(parsed.starterDurationMonths) || 6,
-                    proPrice: Number(parsed.proPrice) || 6999,
-                    proDurationMonths: Number(parsed.proDurationMonths) || 6
-                  };
-                  saveCustomPlanPricingLocally(pricing);
-                  callback(pricing);
-                }
+                try {
+                  const parsed = typeof payload.new.value === "string" ? JSON.parse(payload.new.value) : payload.new.value;
+                  if (parsed?.starterPrice && parsed?.proPrice) {
+                    const pricing: CustomPlanPricing = {
+                      starterPrice: Number(parsed.starterPrice) || 2999,
+                      starterDurationMonths: Number(parsed.starterDurationMonths) || 6,
+                      proPrice: Number(parsed.proPrice) || 6999,
+                      proDurationMonths: Number(parsed.proDurationMonths) || 6
+                    };
+                    saveCustomPlanPricingLocally(pricing);
+                    callback(pricing);
+                  }
+                } catch (_) {}
               }
             }
           )
@@ -518,16 +500,15 @@ export const subscriptionService = {
 
     // 3. Persist to Supabase system_config
     if (isSupabaseConfigured) {
-      try {
-        await supabase
-          .from("system_config")
-          .upsert({
-            key: "subscription_feature_enabled",
-            value: enabled,
-            updated_at: new Date().toISOString()
-          });
-      } catch (err) {
-        console.warn("Notice updating system_config in Supabase:", err);
+      const { error } = await supabase
+        .from("system_config")
+        .upsert({
+          key: "subscription_feature_enabled",
+          value: enabled,
+          updated_at: new Date().toISOString()
+        });
+      if (error) {
+        throw new Error(error.message || "Failed to persist subscription feature toggle.");
       }
     }
   },

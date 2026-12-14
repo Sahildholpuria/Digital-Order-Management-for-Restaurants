@@ -179,6 +179,11 @@ const CustomConfirmModal: React.FC = () => {
 
 export const VALID_ADMIN_TABS = [
   "superadmin",
+  "superadmin-staff",
+  "superadmin-broadcasts",
+  "superadmin-settings",
+  "saas-subscriptions",
+  "broadcasts",
   "dashboard",
   "orders",
   "tables",
@@ -193,10 +198,12 @@ export const VALID_ADMIN_TABS = [
 
 export type AdminTab = (typeof VALID_ADMIN_TABS)[number];
 
+const DIRECT_STANDALONE_PATHS = new Set<string>(["waiter", "kitchen"]);
+
 export const extractTabFromLocation = (pathname: string, hash: string = ""): AdminTab | null => {
   // Backward compatibility: If legacy hash like #billing or #orders was supplied
   const cleanHash = hash.replace(/^#/, "").toLowerCase();
-  if (VALID_ADMIN_TABS.includes(cleanHash as AdminTab)) {
+  if (VALID_ADMIN_TABS.includes(cleanHash as AdminTab) && !DIRECT_STANDALONE_PATHS.has(cleanHash)) {
     return cleanHash as AdminTab;
   }
 
@@ -208,9 +215,9 @@ export const extractTabFromLocation = (pathname: string, hash: string = ""): Adm
     }
   }
 
-  // Check direct alias: /:tab (e.g. /orders, /billing, /tables, /reports, /settings, /superadmin, /dashboard)
+  // Check direct alias: /:tab (excluding standalone /kitchen and /waiter routes)
   const directMatch = pathname.match(/^\/([a-zA-Z0-9_-]+)\/?$/);
-  if (directMatch && VALID_ADMIN_TABS.includes(directMatch[1] as AdminTab)) {
+  if (directMatch && VALID_ADMIN_TABS.includes(directMatch[1] as AdminTab) && !DIRECT_STANDALONE_PATHS.has(directMatch[1])) {
     return directMatch[1] as AdminTab;
   }
 
@@ -221,7 +228,9 @@ export const isAdminPortalRoute = (pathname: string): boolean => {
   if (pathname === "/admin" || pathname === "/dashboard") return true;
   if (pathname.startsWith("/admin/") || pathname.startsWith("/dashboard/")) return true;
   const directMatch = pathname.match(/^\/([a-zA-Z0-9_-]+)\/?$/);
-  if (directMatch && VALID_ADMIN_TABS.includes(directMatch[1] as AdminTab)) return true;
+  if (directMatch && VALID_ADMIN_TABS.includes(directMatch[1] as AdminTab) && !DIRECT_STANDALONE_PATHS.has(directMatch[1])) {
+    return true;
+  }
   
   // Desktop Electron (file:// or packaged app index.html) defaults to Admin/POS portal
   if (typeof window !== 'undefined' && (Boolean((window as any).electronAPI?.isElectron) || window.location.protocol === 'file:')) {
@@ -233,11 +242,12 @@ export const isAdminPortalRoute = (pathname: string): boolean => {
 };
 
 export const App: React.FC = () => {
-  const { currentUser, logoutUser, loading, settings, restaurantId, setRestaurantId, lang, setLang, t, orders, qzStatus, connectQZTray } = useRestaurant();
+  const { currentUser, logoutUser, loading, settings, restaurantId, setRestaurantId, lang, setLang, t, orders, qzStatus, connectQZTray, refreshData } = useRestaurant();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [updateAvailableInfo, setUpdateAvailableInfo] = useState<any>(null);
+  const [hasPendingRenewalRefresh, setHasPendingRenewalRefresh] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
   // Listen for native desktop update triggers & status changes
@@ -453,27 +463,32 @@ export const App: React.FC = () => {
       const isDesktop = typeof window !== 'undefined' && (Boolean((window as any).electronAPI?.isElectron) || window.location.protocol === 'file:');
       let targetPath = pathOrUrl;
       let targetHash = hash;
+      let targetSearch = "";
 
       if (!targetPath.startsWith('/') && !targetPath.startsWith('#') && !targetPath.startsWith('http')) {
         targetPath = '/' + targetPath;
       }
 
+      try {
+        const parsed = new URL(targetPath, window.location.origin);
+        targetHash = hash || parsed.hash;
+        targetPath = parsed.pathname;
+        targetSearch = parsed.search;
+      } catch (_) {}
+
       if (!isDesktop && window.location.protocol !== 'file:') {
         try {
-          const parsed = new URL(pathOrUrl, window.location.origin);
-          targetHash = hash || parsed.hash;
-          targetPath = parsed.pathname;
-          window.history.pushState(null, "", parsed.pathname + parsed.search + targetHash);
-        } catch (_) {
-          try { window.history.pushState(null, "", targetPath + targetHash); } catch (_) {}
-        }
+          window.history.pushState(null, "", targetPath + targetSearch + targetHash);
+        } catch (_) {}
       } else {
-        try { window.history.pushState(null, "", '#' + targetPath); } catch (_) {}
+        try {
+          window.history.pushState(null, "", '#' + targetPath + targetSearch);
+        } catch (_) {}
       }
 
       setCurrentPath(targetPath);
       setCurrentHash(targetHash);
-      setCurrentSearch(window.location.search);
+      setCurrentSearch(targetSearch || window.location.search);
       const tab = extractTabFromLocation(targetPath, targetHash);
       if (tab) {
         setActiveTab(tab);
@@ -482,6 +497,26 @@ export const App: React.FC = () => {
       console.warn('Navigation error:', e);
     }
   };
+
+  // Redirect already-authenticated user away from /login cleanly via effect (never mutate state during render)
+  useEffect(() => {
+    if (!loading && currentUser && (currentPath === '/login' || currentHash === '#login')) {
+      const searchParams = new URLSearchParams(currentSearch || window.location.search);
+      const redirectParam = searchParams.get('redirect') || searchParams.get('returnUrl');
+      if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
+        navigateTo(redirectParam);
+      } else if (currentUser.role === 'kitchen') {
+        navigateTo('/kitchen');
+      } else if (currentUser.role === 'waiter') {
+        navigateTo('/waiter');
+      } else if (currentUser.isSuperAdmin) {
+        navigateTo('/admin/superadmin');
+      } else {
+        const defaultTab = getRoleProfile(currentUser.role).defaultTab;
+        navigateTo(`/admin/${defaultTab}`);
+      }
+    }
+  }, [loading, currentUser, currentPath, currentHash, currentSearch]);
 
   const renderAppContent = () => {
     // Only show full-screen bootstrap loader on cold initial boot without cached user
@@ -587,28 +622,28 @@ export const App: React.FC = () => {
 
     // Staff Login Rerouting & Direct Console Navigation Return
     if (currentPath === '/login' || currentHash === '#login') {
-      const searchParams = new URLSearchParams(window.location.search);
+      const searchParams = new URLSearchParams(currentSearch || window.location.search);
       const redirectParam = searchParams.get('redirect') || searchParams.get('returnUrl');
 
       const resolvePostLoginUrl = (user?: any) => {
-        if (redirectParam && redirectParam.startsWith('/')) {
+        if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
           return redirectParam;
         }
         if (user?.role === "kitchen") return "/kitchen";
         if (user?.role === "waiter") return "/waiter";
         if (user?.isSuperAdmin) return "/admin/superadmin";
-        return "/admin/dashboard";
+        const defaultTab = getRoleProfile(user?.role).defaultTab;
+        return `/admin/${defaultTab}`;
       };
 
       if (currentUser) {
-        navigateTo(resolvePostLoginUrl(currentUser));
-      } else {
-        return (
-          <Suspense fallback={<LazyLoader />}>
-            <Login onSuccess={(user?: UserProfile | null) => navigateTo(resolvePostLoginUrl(user || currentUser))} />
-          </Suspense>
-        );
+        return <LazyLoader />;
       }
+      return (
+        <Suspense fallback={<LazyLoader />}>
+          <Login onSuccess={(user?: UserProfile | null) => navigateTo(resolvePostLoginUrl(user || currentUser))} />
+        </Suspense>
+      );
     }
 
     // ==========================================
@@ -622,7 +657,7 @@ export const App: React.FC = () => {
               if (user?.role === "kitchen") navigateTo("/kitchen");
               else if (user?.role === "waiter") navigateTo("/waiter");
               else if (user?.isSuperAdmin) navigateTo("/admin/superadmin");
-              else navigateTo("/admin/dashboard");
+              else navigateTo(`/admin/${getRoleProfile(user?.role).defaultTab}`);
             }} />
           </Suspense>
         );
@@ -742,7 +777,13 @@ export const App: React.FC = () => {
               <Suspense fallback={null}>
                 <SubscriptionModal
                   isOpen={isRenewModalOpen}
-                  onClose={() => setIsRenewModalOpen(false)}
+                  onClose={() => {
+                    setIsRenewModalOpen(false);
+                    if (hasPendingRenewalRefresh) {
+                      setHasPendingRenewalRefresh(false);
+                      refreshData();
+                    }
+                  }}
                   restaurantId={settings?.id || ''}
                   restaurantName={settings?.name || ''}
                   restaurantEmail={settings?.email}
@@ -751,8 +792,7 @@ export const App: React.FC = () => {
                   currentStatus={settings?.subscriptionStatus}
                   currentPlan={settings?.planType}
                   onSuccess={() => {
-                    setIsRenewModalOpen(false);
-                    window.location.reload();
+                    setHasPendingRenewalRefresh(true);
                   }}
                 />
               </Suspense>
@@ -775,7 +815,9 @@ export const App: React.FC = () => {
             >
               <LogOut className="w-4 h-4" /> Sign Out
             </button>
-            <KitchenDisplay />
+            <Suspense fallback={<LazyLoader />}>
+              <KitchenDisplay />
+            </Suspense>
           </div>
         );
       }
@@ -859,17 +901,25 @@ export const App: React.FC = () => {
         }
 
         // Role authorization check for current active tab
-        if (!currentUser?.isSuperAdmin && !isTabAllowedForRole(currentUser.role, activeTab)) {
-          // Fallback to default allowed tab
-          const fallbackTab = roleProfile.defaultTab;
-          if (fallbackTab === 'waiter') return <WaiterDashboard />;
-          if (fallbackTab === 'billing') return <BillingManager />;
-          return <AdminDashboard />;
+        if (!currentUser?.isSuperAdmin) {
+          if (activeTab.startsWith('superadmin') || activeTab === 'saas-subscriptions' || activeTab === 'broadcasts' || !isTabAllowedForRole(currentUser.role, activeTab)) {
+            const fallbackTab = roleProfile.defaultTab;
+            if (fallbackTab === 'waiter') return <WaiterDashboard />;
+            if (fallbackTab === 'billing') return <BillingManager />;
+            return <AdminDashboard />;
+          }
         }
 
         switch (activeTab) {
-          case 'superadmin': return <SuperAdminDashboard onImpersonate={handleImpersonate} initialTab="restaurants" />;
-          case 'saas-subscriptions': return <SuperAdminDashboard onImpersonate={handleImpersonate} initialTab="subscriptions" />;
+          case 'superadmin':
+          case 'superadmin-staff':
+          case 'superadmin-broadcasts':
+          case 'superadmin-settings':
+          case 'saas-subscriptions':
+          case 'broadcasts':
+            return currentUser?.isSuperAdmin
+              ? <SuperAdminDashboard onImpersonate={handleImpersonate} initialTab="restaurants" />
+              : <AdminDashboard />;
           case 'dashboard': return <AdminDashboard />;
           case 'orders': return <OrdersManager />;
           case 'tables': return <TablesManager />;
@@ -1054,24 +1104,24 @@ export const App: React.FC = () => {
                                 handleSelectTab("superadmin-settings");
                               }}
                               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                                activeTab === "saas-subscriptions"
+                                activeTab === "superadmin-settings" || activeTab === "saas-subscriptions"
                                   ? "bg-emerald-600 text-white shadow-xs font-black"
                                   : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                               }`}
                             >
                               <div className="flex items-center gap-2.5">
-                                <CreditCard className={`w-4 h-4 ${activeTab === "saas-subscriptions" ? "text-white" : "text-emerald-600 dark:text-emerald-400"}`} />
+                                <CreditCard className={`w-4 h-4 ${activeTab === "superadmin-settings" || activeTab === "saas-subscriptions" ? "text-white" : "text-emerald-600 dark:text-emerald-400"}`} />
                                 <span>SaaS Subscriptions & Razorpay</span>
                               </div>
                               <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border ${
-                                activeTab === "saas-subscriptions"
+                                activeTab === "superadmin-settings" || activeTab === "saas-subscriptions"
                                   ? "bg-white/20 text-white border-white/30"
                                   : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
                               }`}>
                                 Gateway
                               </span>
                             </button>
-                          ) : (
+                          ) : roleProfile.canManageSubscription ? (
                             <button
                               type="button"
                               onClick={() => {
@@ -1094,7 +1144,7 @@ export const App: React.FC = () => {
                                 {settings?.subscriptionStatus === "active" ? (settings?.planType ? `${settings.planType.toUpperCase()}` : "Active") : (settings?.subscriptionStatus || "PRO")}
                               </span>
                             </button>
-                          )}
+                          ) : null}
 
                           {(currentUser.role === "admin" || currentUser.isSuperAdmin) && (
                             <button
@@ -1152,25 +1202,29 @@ export const App: React.FC = () => {
                           />
                         </div>
 
-                        {/* Station Switchers (Merchant Staff Only, Hidden for Super Admin) */}
-                        {!currentUser?.isSuperAdmin && (
+                        {/* Station Switchers (Permitted Merchant Staff Only, Hidden for Super Admin) */}
+                        {!currentUser?.isSuperAdmin && (roleProfile.canAccessKDS || roleProfile.canAccessWaiterConsole) && (
                           <div className="space-y-1 pt-1 border-t border-slate-100 dark:border-slate-800">
-                            <button
-                              type="button"
-                              onClick={() => { setUserMenuOpen(false); navigateTo("/kitchen"); }}
-                              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            >
-                              <ChefHat className="w-4 h-4 text-rose-500" />
-                              <span>Kitchen KDS Station</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { setUserMenuOpen(false); navigateTo("/waiter"); }}
-                              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            >
-                              <User className="w-4 h-4 text-amber-500" />
-                              <span>Waiter & Captain App</span>
-                            </button>
+                            {roleProfile.canAccessKDS && (
+                              <button
+                                type="button"
+                                onClick={() => { setUserMenuOpen(false); navigateTo("/kitchen"); }}
+                                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                              >
+                                <ChefHat className="w-4 h-4 text-rose-500" />
+                                <span>Kitchen KDS Station</span>
+                              </button>
+                            )}
+                            {roleProfile.canAccessWaiterConsole && (
+                              <button
+                                type="button"
+                                onClick={() => { setUserMenuOpen(false); navigateTo("/waiter"); }}
+                                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                              >
+                                <User className="w-4 h-4 text-amber-500" />
+                                <span>Waiter & Captain App</span>
+                              </button>
+                            )}
                           </div>
                         )}
 
@@ -1332,24 +1386,24 @@ export const App: React.FC = () => {
                       handleSelectTab("superadmin-settings");
                     }}
                     className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      activeTab === "saas-subscriptions"
+                      activeTab === "superadmin-settings" || activeTab === "saas-subscriptions"
                         ? "bg-emerald-600 text-white shadow-xs font-black"
                         : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <CreditCard className={`w-4 h-4 ${activeTab === "saas-subscriptions" ? "text-white" : "text-emerald-500"}`} />
+                      <CreditCard className={`w-4 h-4 ${activeTab === "superadmin-settings" || activeTab === "saas-subscriptions" ? "text-white" : "text-emerald-500"}`} />
                       <span>SaaS Subscriptions & Razorpay</span>
                     </div>
                     <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border ${
-                      activeTab === "saas-subscriptions"
+                      activeTab === "superadmin-settings" || activeTab === "saas-subscriptions"
                         ? "bg-white/20 text-white border-white/30"
                         : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
                     }`}>
                       Gateway
                     </span>
                   </button>
-                ) : (
+                ) : roleProfile.canManageSubscription ? (
                   <button
                     key="subscription_plan"
                     onClick={() => {
@@ -1372,7 +1426,7 @@ export const App: React.FC = () => {
                       {settings?.subscriptionStatus === "active" ? (settings?.planType ? `${settings.planType.toUpperCase()}` : "Active") : (settings?.subscriptionStatus || "PRO")}
                     </span>
                   </button>
-                )}
+                ) : null}
 
                 {(currentUser.role === "admin" || currentUser.isSuperAdmin) && (
                   <button
@@ -1551,53 +1605,31 @@ export const App: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <button
-                    onClick={() => handleSelectTab("dashboard")}
-                    className={`flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                      activeTab === "dashboard" ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    <TrendingUp className="w-4 h-4 shrink-0" />
-                    <span className="truncate w-full text-center leading-tight">Dashboard</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleSelectTab("orders")}
-                    className={`relative flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                      activeTab === "orders" ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    <div className="relative flex items-center justify-center">
-                      <ShoppingBag className="w-4 h-4 shrink-0" />
-                      {activeOrdersCount > 0 && (
-                        <span className="absolute -top-1 -right-1.5 flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
-                        </span>
-                      )}
-                    </div>
-                    <span className="truncate w-full text-center leading-tight">Orders</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleSelectTab("tables")}
-                    className={`flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                      activeTab === "tables" ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    <QrCode className="w-4 h-4 shrink-0" />
-                    <span className="truncate w-full text-center leading-tight">Tables</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleSelectTab("billing")}
-                    className={`flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                      activeTab === "billing" ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
-                    }`}
-                  >
-                    <Receipt className="w-4 h-4 shrink-0" />
-                    <span className="truncate w-full text-center leading-tight">POS Bill</span>
-                  </button>
+                  {sidebarItems.slice(0, 4).map(item => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    const isOrders = item.id === "orders";
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => handleSelectTab(item.id)}
+                        className={`relative flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
+                          isActive ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
+                        }`}
+                      >
+                        <div className="relative flex items-center justify-center">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          {isOrders && activeOrdersCount > 0 && (
+                            <span className="absolute -top-1 -right-1.5 flex h-2 w-2">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                              <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                            </span>
+                          )}
+                        </div>
+                        <span className="truncate w-full text-center leading-tight">{item.label}</span>
+                      </button>
+                    );
+                  })}
 
                   <button
                     onClick={() => setMobileSidebarOpen(true)}
@@ -1704,7 +1736,13 @@ export const App: React.FC = () => {
             <Suspense fallback={null}>
               <SubscriptionModal
                 isOpen={isRenewModalOpen}
-                onClose={() => setIsRenewModalOpen(false)}
+                onClose={() => {
+                  setIsRenewModalOpen(false);
+                  if (hasPendingRenewalRefresh) {
+                    setHasPendingRenewalRefresh(false);
+                    refreshData();
+                  }
+                }}
                 restaurantId={settings?.id || ''}
                 restaurantName={settings?.name || ''}
                 restaurantEmail={settings?.email}
@@ -1713,8 +1751,7 @@ export const App: React.FC = () => {
                 currentStatus={settings?.subscriptionStatus}
                 currentPlan={settings?.planType}
                 onSuccess={() => {
-                  setIsRenewModalOpen(false);
-                  window.location.reload();
+                  setHasPendingRenewalRefresh(true);
                 }}
               />
             </Suspense>

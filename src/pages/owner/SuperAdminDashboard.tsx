@@ -12,9 +12,7 @@ import {
   addMonthsToDate,
   formatINR,
   getRazorpayKeyId,
-  setRazorpayKeyId,
-  getRazorpayKeySecret,
-  setRazorpayKeySecret
+  setRazorpayKeyId
 } from '../../config/subscriptionPlans';
 import subscriptionService, { SubscriptionPaymentRecord } from '../../services/subscriptionService';
 import supportConfigService, { SupportChannelsConfig } from '../../services/supportConfigService';
@@ -61,6 +59,7 @@ import {
 
 const getPlanLabel = (type?: string): string => {
   const p = getPlanById(type === "starter" ? "starter" : "pro");
+  if (!p) return type === "starter" ? "Starter Plan" : "Pro Restaurant Plan";
   return `${p.name} (${formatINR(p.price)} / ${p.durationText})`;
 };
 
@@ -126,7 +125,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       setIsSavingSupportConfig(false);
     }
   };
-  const [rzpSecretInput, setRzpSecretInput] = useState(() => getRazorpayKeySecret());
+  const [rzpSecretInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1158,14 +1157,14 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
               <div>
                 <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
-                  Razorpay Key Secret (Optional / Webhooks)
+                  Razorpay Key Secret (Server-Side Only)
                 </label>
                 <input
                   type="password"
-                  placeholder="e.g. •••••••••••••••••"
+                  disabled
+                  placeholder="Configured securely in Edge Function Secrets"
                   value={rzpSecretInput}
-                  onChange={(e) => setRzpSecretInput(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-slate-500 dark:text-slate-400 cursor-not-allowed"
                 />
               </div>
             </div>
@@ -1178,8 +1177,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 type="button"
                 onClick={() => {
                   setRazorpayKeyId(rzpKeyInput);
-                  setRazorpayKeySecret(rzpSecretInput);
-                  showToast("Razorpay credentials saved successfully!", "success");
+                  showToast("Razorpay Key ID saved successfully!", "success");
                 }}
                 className="bg-brand-600 hover:bg-brand-700 text-white font-black text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all shadow-md cursor-pointer"
               >

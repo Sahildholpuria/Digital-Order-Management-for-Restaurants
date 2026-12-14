@@ -68,7 +68,11 @@ class OfflineSyncService {
   /**
    * Enqueue a punched KOT directly to durable IndexedDB storage
    */
-  public async enqueueKOT(restaurantId: string, order: RestaurantOrder): Promise<OfflineKOTRecord> {
+  public async enqueueKOT(
+    restaurantId: string,
+    order: RestaurantOrder,
+    options: { autoDrain?: boolean } = {}
+  ): Promise<OfflineKOTRecord> {
     const isTakeaway = order.orderType === 'takeaway';
     const record: OfflineKOTRecord = {
       id: `kot_sync_${order.id}`,
@@ -89,11 +93,8 @@ class OfflineSyncService {
 
     await indexedDBQueue.enqueueKOT(record);
 
-    // Also mirror to legacy in-memory queue for components that query synchronous getPendingCount
-    this.enqueue('save_order', restaurantId, record.order);
-
-    // If online, immediately attempt background sync
-    if (navigator.onLine) {
+    // Trigger background drain only when caller is not immediately attempting a direct save
+    if (options.autoDrain !== false && navigator.onLine) {
       setTimeout(() => this.processQueue(), 500);
     }
 
@@ -164,8 +165,8 @@ class OfflineSyncService {
     let errors = 0;
 
     try {
-      // 1. Process Durable IndexedDB Offline KOTs First (Highest Priority for Kitchen)
-      const pendingKOTs = await indexedDBQueue.getPendingKOTs();
+      // 1. Process Durable IndexedDB Offline KOTs First (include stale 'syncing' records if older/recovering)
+      const pendingKOTs = await indexedDBQueue.getPendingKOTs(undefined, true);
 
       if (pendingKOTs.length > 0) {
         console.info(`[OfflineSync] Processing ${pendingKOTs.length} durable IndexedDB KOTs...`);
@@ -256,7 +257,7 @@ class OfflineSyncService {
         } catch (err) {
           console.warn(`[OfflineSync] Retrying legacy ${item.type} later:`, err);
           errors++;
-          break;
+          if (!navigator.onLine) break;
         }
       }
     } finally {

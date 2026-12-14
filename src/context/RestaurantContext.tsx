@@ -291,14 +291,24 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return await offlineSyncService.processQueue();
   };
 
-  // Standard English Translation state
-  const [lang, setLangState] = useState<Language>('en');
+  // Translation state
+  const [lang, setLangState] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem('app_language');
+      return saved === 'hi' ? 'hi' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
 
   const setLang = (newLang: Language) => {
-    setLangState('en');
+    setLangState(newLang);
+    try {
+      localStorage.setItem('app_language', newLang);
+    } catch (_) {}
   };
 
-  const t = translations.en;
+  const t = translations[lang] || translations.en;
 
   // Toast & Modal popup states
   const [toasts, setToasts] = useState<ToastConfig[]>([]);
@@ -462,6 +472,14 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const seenPaymentIds = useRef<Set<string>>(new Set());
   const sessionStartTime = useRef<number>(Date.now());
   const originalDocTitle = useRef<string>(document.title);
+  const ordersRef = useRef<RestaurantOrder[]>(orders);
+  ordersRef.current = orders;
+  const settingsRef = useRef<RestaurantSettings | null>(settings);
+  settingsRef.current = settings;
+  const qzConfigRef = useRef<QZPrinterConfig>(qzConfig);
+  qzConfigRef.current = qzConfig;
+  const currentTableRef = useRef<RestaurantTable | null>(currentTable);
+  currentTableRef.current = currentTable;
 
   // Update session start time whenever user logs in or switches
   useEffect(() => {
@@ -560,11 +578,20 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         console.warn('Profile fetch warning in syncSupabaseProfile:', e);
       }
 
-      const isSuper = !!profileData?.is_super_admin || user.email === 'superadmin@restaurant.com' || user.email?.includes('super');
+      const isSuper = !!profileData?.is_super_admin;
+      if (!isSuper && (!profileData || !profileData.restaurant_id)) {
+        clearTenantCache();
+        setCurrentUserState(null);
+        setRestaurantId('');
+        localStorage.removeItem('restaurant_current_user');
+        localStorage.removeItem('last_active_staff_restaurant_id');
+        return;
+      }
+
       const activeStoredRest = localStorage.getItem('last_active_staff_restaurant_id');
       const resolvedRestId = isSuper 
-        ? (impersonatedTenant || '') 
-        : (profileData?.restaurant_id || (activeStoredRest && activeStoredRest !== 'demo-restaurant' ? activeStoredRest : 'test-restaurant'));
+        ? (impersonatedTenant || (activeStoredRest && activeStoredRest !== 'demo-restaurant' ? activeStoredRest : '')) 
+        : profileData.restaurant_id;
 
       if (!isCustomerRoute) {
         if (resolvedRestId) {
@@ -580,10 +607,10 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       const profile: UserProfile = {
         id: user.id,
-        restaurantId: isSuper ? (impersonatedTenant || undefined) : (resolvedRestId || undefined),
+        restaurantId: isSuper ? (resolvedRestId || undefined) : (resolvedRestId || undefined),
         name: profileData?.name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'Staff',
         email: user.email || '',
-        role: profileData?.role || 'admin',
+        role: profileData?.role || 'waiter',
         isSuperAdmin: isSuper,
         createdAt: profileData?.created_at || new Date().toISOString(),
       };
@@ -636,10 +663,14 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         subscription.unsubscribe();
       };
     } else {
-      const savedUser = localStorage.getItem('restaurant_current_user');
-      if (savedUser) {
-        setCurrentUserState(JSON.parse(savedUser));
-      } else {
+      try {
+        const savedUser = localStorage.getItem('restaurant_current_user');
+        if (savedUser) {
+          setCurrentUserState(JSON.parse(savedUser));
+        } else {
+          clearState();
+        }
+      } catch {
         clearState();
       }
       setLoading(false);
@@ -653,7 +684,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     if (currentUser?.isSuperAdmin) {
       // Super Admin is platform-level: starts with empty restaurant context unless actively impersonating
-      const storedImpersonating = localStorage.getItem('last_active_staff_restaurant_id');
+      const storedImpersonating = localStorage.getItem('superadmin_impersonated_tenant_id') || localStorage.getItem('last_active_staff_restaurant_id');
       if (storedImpersonating && storedImpersonating !== 'demo-restaurant') {
         setRestaurantId(storedImpersonating);
       } else {
@@ -748,9 +779,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Load Settings and Real-time Listeners
   useEffect(() => {
-    if (loading || !restaurantId) return;
-
-    // If no active restaurant selected (e.g. Super Admin on SaaS dashboard), reset tenant state
+    // If no active restaurant selected (e.g. Super Admin exited impersonation), reset tenant state immediately
     if (!restaurantId) {
       setTablesLoaded(true);
       setSettings(null);
@@ -762,6 +791,8 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setNotifications([]);
       return;
     }
+
+    if (loading) return;
 
     // Reset tablesLoaded for new restaurantId to prevent flash of wrong table cache
     setTablesLoaded(false);
@@ -861,8 +892,8 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             setTables(data);
             setTablesLoaded(true);
             try { localStorage.setItem(`cached_tables_${restaurantId}`, JSON.stringify(data)); } catch (e) {}
-            if (currentTable) {
-              const updated = data.find(t => t.id === currentTable.id);
+            if (currentTableRef.current) {
+              const updated = data.find(t => t.id === currentTableRef.current?.id);
               if (updated) setCurrentTable(updated);
             }
           });
@@ -890,12 +921,13 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 if (!isFirstLoad.current || isLiveCreatedDuringSession) {
                   triggerNotificationSoundAndSpeech(n);
 
+                  const activeQzCfg = qzConfigRef.current;
+                  const activeSettings = settingsRef.current;
                   // Auto-dispatch silent KOT print only if order is already accepted/preparing (e.g. punched by waiter).
-                  // Customer QR orders start as "pending" and will print once the manager accepts.
-                  if (qzTrayService.isConnected() && qzConfig.autoPrintKOT !== false && n.orderId) {
+                  if (qzTrayService.isConnected() && activeQzCfg.autoPrintKOT !== false && n.orderId) {
                     dbService.getOrder(restaurantId, n.orderId).then(orderObj => {
                       if (orderObj && orderObj.status !== 'pending') {
-                        printKOTReceipt(orderObj, settings?.name || "Kitchen", qzConfig.paperWidth, false);
+                        printKOTReceipt(orderObj, activeSettings?.name || "Kitchen", activeQzCfg.paperWidth, false);
                       }
                     }).catch(err => {
                       console.warn('[AutoPrintKOT] Direct fetch error:', err);
@@ -921,14 +953,17 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                   const isLiveCreatedDuringSession = pTime >= (sessionStartTime.current - 5000);
 
                   if (!isFirstPaymentsLoad.current || isLiveCreatedDuringSession) {
+                    const activeQzCfg = qzConfigRef.current;
+                    const activeSettings = settingsRef.current;
+                    const activeOrdersSnapshot = ordersRef.current || [];
                     // Auto-dispatch silent Bill print if QZ Tray is connected and autoPrintBill is enabled on this station
-                    if (qzTrayService.isConnected() && qzConfig.autoPrintBill !== false && p.orderId) {
+                    if (qzTrayService.isConnected() && activeQzCfg.autoPrintBill !== false && p.orderId) {
                       dbService.getOrder(restaurantId, p.orderId).then(orderObj => {
                         if (orderObj) {
                           let finalItems = orderObj.items || [];
                           // Consolidate dishes across multiple KOTs for this table session if available
                           if (orderObj.tableId && orderObj.tableId !== "takeaway") {
-                            const tableOrders = (orders || []).filter(o => 
+                            const tableOrders = activeOrdersSnapshot.filter(o => 
                               (o.tableId === orderObj.tableId || o.tableName === orderObj.tableName) &&
                               (o.id === orderObj.id || Math.abs(new Date(o.createdAt).getTime() - new Date(orderObj.createdAt).getTime()) < 24 * 60 * 60 * 1000)
                             );
@@ -961,8 +996,8 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                           };
                           printBillReceipt(
                             { ...receiptPrintOrder, paymentMethod: p.paymentMethod?.toUpperCase() },
-                            settings,
-                            qzConfig.paperWidth,
+                            activeSettings,
+                            activeQzCfg.paperWidth,
                             false
                           );
                         }
@@ -1026,7 +1061,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (n.type !== 'new_order') return;
 
     try {
-      const soundEnabled = settings?.enableSoundNotification ?? true;
+      const soundEnabled = settingsRef.current?.enableSoundNotification ?? true;
       if (!soundEnabled) return;
 
       const tableCleanName = n.tableName.replace(/Table\s*/i, '');
@@ -1036,7 +1071,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         try {
           new Notification(`🔔 NEW ORDER - Table ${tableCleanName}`, {
             body: `Order received from Table ${tableCleanName}. Tap to view.`,
-            icon: '/favicon.ico',
+            icon: '/favicon-32x32.png',
             tag: n.id,
           });
         } catch (e) {
@@ -1049,7 +1084,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         document.title = `🔔 (1) NEW ORDER - Table ${tableCleanName}!`;
       }
 
-      // 3. Rich 4-note ascending chime with smooth fade-in/out envelopes
+      // 3. Rich 4-note ascending chime with smooth fade-in/out envelopes and cleanup
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
       
       // Explicitly resume audio context (fixes browser auto-play policies/suspensions on macOS, Windows, Android)
@@ -1081,6 +1116,10 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       playNote(659.25, t + 0.22, 0.35, 0.95); // E5
       playNote(783.99, t + 0.44, 0.35, 0.95); // G5
       playNote(1046.5, t + 0.66, 0.55, 1.0);  // C6
+
+      setTimeout(() => {
+        audioCtx.close().catch(() => {});
+      }, 2000);
 
       // 4. Speech Synthesis Voice Announcement (strictly for new customer orders)
       if ('speechSynthesis' in window) {
@@ -1369,7 +1408,11 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const isToday = new Date(o.createdAt).toDateString() === new Date().toDateString();
       return isToday && o.orderType === "takeaway";
     });
-    const tokenStr = isTakeaway ? `TK-${String(todayTakeaways.length + 1).padStart(2, "0")}` : undefined;
+    const tokenStr = isTakeaway
+      ? (orders.length > 0
+          ? `TK-${String(todayTakeaways.length + 1).padStart(2, "0")}`
+          : `TK-${Math.floor(100 + Math.random() * 900)}`)
+      : undefined;
     const cleanTableName = isTakeaway ? `Takeaway • ${tokenStr}` : formatTableDisplayName(targetTable, tables, urlTableId);
 
     const taxRate = settings?.taxPercentage ?? 0;
@@ -1418,8 +1461,8 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // Save order to database & queue for background sync guarantee (durable IndexedDB queue)
     setOrders(prev => [resultOrder, ...prev.filter(o => o.id !== resultOrder.id)]);
-    await offlineSyncService.enqueueKOT(effectiveRestaurantId, resultOrder);
-    if (navigator.onLine) {
+    await offlineSyncService.enqueueKOT(effectiveRestaurantId, resultOrder, { autoDrain: false });
+    if (navigator.onLine && effectiveRestaurantId) {
       try {
         await dbService.saveOrder(effectiveRestaurantId, resultOrder);
         await indexedDBQueue.removeKOT("kot_sync_" + resultOrder.id);
@@ -1429,16 +1472,16 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     
     // Update table status to occupied if Dine-In
-    if (!isTakeaway && currentTable) {
+    if (!isTakeaway && targetTable) {
       try {
-        await dbService.updateTableStatus(restaurantId, currentTable.id, "occupied");
+        await dbService.updateTableStatus(effectiveRestaurantId, targetTable.id, "occupied");
       } catch (err) {
         console.warn("Table status auto-update notice:", err);
       }
       setCurrentTable(prev => prev ? { ...prev, status: "occupied" } : null);
       setTables(prev => prev.map(t => {
-        const cleanNum = currentTable.number || currentTable.id.replace(/^table-/i, "");
-        if (t.id === currentTable.id || t.number === cleanNum || t.number === currentTable.number || t.id.replace(/^table-/i, "") === cleanNum) {
+        const cleanNum = targetTable.number || targetTable.id.replace(/^table-/i, "");
+        if (t.id === targetTable.id || t.number === cleanNum || t.number === targetTable.number || t.id.replace(/^table-/i, "") === cleanNum) {
           return { ...t, status: "occupied", updatedAt: new Date().toISOString() };
         }
         return t;
@@ -1450,7 +1493,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const notification: RestaurantNotification = {
         id: `notify-${Date.now()}`,
         type: "new_order",
-        tableId: isTakeaway ? "takeaway" : (currentTable?.id || "takeaway"),
+        tableId: isTakeaway ? "takeaway" : (targetTable?.id || "takeaway"),
         tableName: cleanTableName,
         orderId: resultOrder.id,
         message: isTakeaway
@@ -1459,7 +1502,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         isRead: false,
         createdAt: new Date().toISOString(),
       };
-      await dbService.addNotification(restaurantId, notification);
+      await dbService.addNotification(effectiveRestaurantId, notification);
     } catch (_) {}
 
     clearCart();
@@ -1539,8 +1582,8 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setOrders(prev => [newOrder, ...prev.filter(o => o.id !== newOrder.id)]);
 
     // Save order to database & queue in durable IndexedDB for weak Wi-Fi environments
-    await offlineSyncService.enqueueKOT(effectiveRestaurantId, newOrder);
-    if (navigator.onLine) {
+    await offlineSyncService.enqueueKOT(effectiveRestaurantId, newOrder, { autoDrain: false });
+    if (navigator.onLine && effectiveRestaurantId) {
       try {
         await dbService.saveOrder(effectiveRestaurantId, newOrder);
         await indexedDBQueue.removeKOT("kot_sync_" + newOrder.id);
@@ -1651,8 +1694,8 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setOrders(prev => [resultOrder, ...prev.filter(o => o.id !== resultOrder.id)]);
 
     // Save order to database (persists locally & queues in durable IndexedDB for weak Wi-Fi environments)
-    await offlineSyncService.enqueueKOT(effectiveRestaurantId, resultOrder);
-    if (navigator.onLine) {
+    await offlineSyncService.enqueueKOT(effectiveRestaurantId, resultOrder, { autoDrain: false });
+    if (navigator.onLine && effectiveRestaurantId) {
       try {
         await dbService.saveOrder(effectiveRestaurantId, resultOrder);
         await indexedDBQueue.removeKOT("kot_sync_" + resultOrder.id);
@@ -1736,7 +1779,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // STAFF OPERATIONS
   const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
-    const order = orders.find(o => o.id === orderId);
+    const order = (ordersRef.current || orders).find(o => o.id === orderId);
     if (!order) return;
     
     const updatedOrder = { ...order, status };
@@ -1749,9 +1792,9 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // Auto-print Kitchen Order Ticket (KOT) automatically when order is accepted/sent to kitchen
     if (status === 'accepted' || (status === 'preparing' && order.status === 'pending') || (status === 'preparing' && order.status === 'accepted')) {
-      if (qzTrayService.isConnected() && qzConfig.autoPrintKOT !== false) {
+      if (qzTrayService.isConnected() && qzConfigRef.current.autoPrintKOT !== false) {
         try {
-          await printKOTReceipt(updatedOrder, settings?.name || 'Kitchen', qzConfig.paperWidth, false);
+          await printKOTReceipt(updatedOrder, settingsRef.current?.name || 'Kitchen', qzConfigRef.current.paperWidth, false);
         } catch (err) {
           console.warn('Auto KOT printing warning:', err);
         }
@@ -1760,35 +1803,48 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // If order completed or cancelled, release the table status if no other active order
     if (status === 'completed' || status === 'cancelled') {
-      const activeTableOrders = orders.filter(o => o.tableId === order.tableId && o.id !== order.id && !['completed', 'cancelled'].includes(o.status));
-      if (activeTableOrders.length === 0) {
+      const currentOrders = ordersRef.current || orders;
+      const activeTableOrders = currentOrders.filter(o => o.tableId === order.tableId && o.id !== order.id && !['completed', 'cancelled'].includes(o.status));
+      if (activeTableOrders.length === 0 && order.tableId && order.tableId !== 'takeaway') {
         const table = tables.find(t => t.id === order.tableId);
         if (table && table.status === 'occupied') {
           setTables(prev => prev.map(t => t.id === table.id ? { ...t, status: 'available' } : t));
-          await dbService.updateTableStatus(restaurantId, table.id, 'available');
+          try {
+            await dbService.updateTableStatus(restaurantId, table.id, 'available');
+          } catch (_) {}
         }
       }
     }
   };
 
   const saveOrder = async (order: RestaurantOrder) => {
-    // Instant Optimistic UI Update
+    const previous = ordersRef.current || orders;
     setOrders(prev => {
       const exists = prev.some(o => o.id === order.id);
       return exists ? prev.map(o => o.id === order.id ? order : o) : [order, ...prev];
     });
-    await dbService.saveOrder(restaurantId, order);
+    try {
+      await dbService.saveOrder(restaurantId, order);
+    } catch (err) {
+      setOrders(previous);
+      throw err;
+    }
   };
 
   const updateTableStatus = async (tableId: string, status: TableStatus) => {
-    // Instant Optimistic UI Update
+    const prevTables = tables;
     setTables(prev => prev.map(t => t.id === tableId ? { ...t, status } : t));
-    await dbService.updateTableStatus(restaurantId, tableId, status);
+    try {
+      await dbService.updateTableStatus(restaurantId, tableId, status);
+    } catch (err) {
+      setTables(prevTables);
+      throw err;
+    }
   };
 
   const addTable = async (table: RestaurantTable) => {
     const effectiveRestId = restaurantId || currentUser?.restaurantId || settings?.id || "dev-restaurant";
-    // Instant Optimistic UI Update
+    const prevTables = tables;
     setTables(prev => {
       const exists = prev.some(t => t.id === table.id);
       if (exists) {
@@ -1801,59 +1857,94 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     } catch (err) {
       console.error("Failed to save table to database:", err);
       showToast("Failed to save table to database. Please check permissions.", "error");
-      setTables(prev => prev.filter(t => t.id !== table.id));
+      setTables(prevTables);
       throw err;
     }
   };
 
   const deleteTable = async (tableId: string) => {
-    // Instant Optimistic UI Update
+    const prevTables = tables;
     setTables(prev => prev.filter(t => t.id !== tableId));
-    await dbService.deleteTable(restaurantId, tableId);
+    try {
+      await dbService.deleteTable(restaurantId, tableId);
+    } catch (err) {
+      setTables(prevTables);
+      throw err;
+    }
   };
 
   const addCategory = async (category: MenuCategory) => {
-    // Instant Optimistic UI Update
+    const prevCats = categories;
     setCategories(prev => {
       const exists = prev.some(c => c.id === category.id);
       if (exists) return prev.map(c => c.id === category.id ? category : c);
       return [...prev, category].sort((a, b) => a.order - b.order);
     });
-    await dbService.saveCategory(restaurantId, category);
+    try {
+      await dbService.saveCategory(restaurantId, category);
+    } catch (err) {
+      setCategories(prevCats);
+      throw err;
+    }
   };
 
   const deleteCategory = async (categoryId: string) => {
-    // Instant Optimistic UI Update
+    const prevCats = categories;
     setCategories(prev => prev.filter(c => c.id !== categoryId));
-    await dbService.deleteCategory(restaurantId, categoryId);
+    try {
+      await dbService.deleteCategory(restaurantId, categoryId);
+    } catch (err) {
+      setCategories(prevCats);
+      throw err;
+    }
   };
 
   const addFoodItem = async (item: FoodItem) => {
-    // Instant Optimistic UI Update
+    const prevFood = foodItems;
     setFoodItems(prev => {
       const exists = prev.some(f => f.id === item.id);
       if (exists) return prev.map(f => f.id === item.id ? item : f);
       return [...prev, item];
     });
-    await dbService.saveFoodItem(restaurantId, item);
+    try {
+      await dbService.saveFoodItem(restaurantId, item);
+    } catch (err) {
+      setFoodItems(prevFood);
+      throw err;
+    }
   };
 
   const deleteFoodItem = async (itemId: string) => {
-    // Instant Optimistic UI Update
+    const prevFood = foodItems;
     setFoodItems(prev => prev.filter(f => f.id !== itemId));
-    await dbService.deleteFoodItem(restaurantId, itemId);
+    try {
+      await dbService.deleteFoodItem(restaurantId, itemId);
+    } catch (err) {
+      setFoodItems(prevFood);
+      throw err;
+    }
   };
 
   const updateSettings = async (updates: Partial<RestaurantSettings>) => {
-    // Instant Optimistic UI Update
+    const prevSettings = settings;
     setSettings(prev => prev ? { ...prev, ...updates } : null);
-    await dbService.updateSettings(restaurantId, updates);
+    try {
+      await dbService.updateSettings(restaurantId, updates);
+    } catch (err) {
+      setSettings(prevSettings);
+      throw err;
+    }
   };
 
   const addPaymentRecord = async (payment: PaymentRecord) => {
-    // Instant Optimistic UI Update
+    const prevPayments = payments;
     setPayments(prev => [payment, ...prev]);
-    await dbService.addPayment(restaurantId, payment);
+    try {
+      await dbService.addPayment(restaurantId, payment);
+    } catch (err) {
+      setPayments(prevPayments);
+      throw err;
+    }
   };
 
   const markNotificationRead = async (id: string) => {
@@ -1870,9 +1961,9 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // MOCK AUTH
   const loginMockUser = async (email: string, role: UserRole): Promise<UserProfile> => {
-    const isSuper = email === 'superadmin@restaurant.com' || email.includes('super');
+    const isSuper = email === 'superadmin@restaurant.com';
     const activeRest = localStorage.getItem('last_active_staff_restaurant_id');
-    const mockRestaurantId = isSuper ? '' : (restaurantId || (activeRest && activeRest !== 'demo-restaurant' ? activeRest : 'test-restaurant'));
+    const mockRestaurantId = isSuper ? '' : (restaurantId || (activeRest && activeRest !== 'demo-restaurant' ? activeRest : 'demo-restaurant'));
     if (!isSuper) {
       clearTenantCache(mockRestaurantId);
       setRestaurantId(mockRestaurantId);
@@ -1903,11 +1994,21 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const logoutUser = async () => {
     localStorage.removeItem('superadmin_impersonated_tenant_id');
+    localStorage.removeItem('last_active_staff_restaurant_id');
+    localStorage.removeItem('restaurant_current_user');
     clearTenantCache();
+    setCurrentUserState(null);
+    setRestaurantId('');
+    setSettings(null);
+    setCategories([]);
+    setFoodItems([]);
+    setTables([]);
+    setOrders([]);
+    setPayments([]);
+    setNotifications([]);
+    setCurrentTable(null);
     if (isSupabaseConfigured) {
       await supabase.auth.signOut();
-    } else {
-      setCurrentUser(null);
     }
   };
 

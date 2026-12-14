@@ -117,10 +117,11 @@ class IndexedDBQueueService {
         await new Promise<void>((resolve, reject) => {
           const tx = db.transaction(STORE_NAME, 'readwrite');
           const store = tx.objectStore(STORE_NAME);
-          const req = store.put(record);
+          store.put(record);
 
-          req.onsuccess = () => resolve();
-          req.onerror = () => reject(req.error);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
         });
       }
 
@@ -135,15 +136,20 @@ class IndexedDBQueueService {
   }
 
   /**
-   * Retrieve all pending KOTs waiting to be synchronized
+   * Retrieve pending KOTs waiting to be synchronized
    */
-  public async getPendingKOTs(restaurantId?: string): Promise<OfflineKOTRecord[]> {
+  public async getPendingKOTs(restaurantId?: string, includeSyncing: boolean = false): Promise<OfflineKOTRecord[]> {
+    const filterAndSort = (all: OfflineKOTRecord[]) => {
+      const filtered = restaurantId ? all.filter(k => k.restaurantId === restaurantId) : all;
+      return filtered
+        .filter(k => includeSyncing || k.status !== 'syncing')
+        .sort((a, b) => a.timestamp - b.timestamp);
+    };
+
     try {
       const db = await this.initDB();
       if (!db || this.isFallbackMode) {
-        const all = Array.from(this.memoryFallback.values());
-        const filtered = restaurantId ? all.filter(k => k.restaurantId === restaurantId) : all;
-        return filtered.filter(k => k.status !== 'syncing').sort((a, b) => a.timestamp - b.timestamp);
+        return filterAndSort(Array.from(this.memoryFallback.values()));
       }
 
       return new Promise<OfflineKOTRecord[]>((resolve) => {
@@ -152,17 +158,15 @@ class IndexedDBQueueService {
         const req = store.getAll();
 
         req.onsuccess = () => {
-          const all: OfflineKOTRecord[] = req.result || [];
-          const filtered = restaurantId ? all.filter(k => k.restaurantId === restaurantId) : all;
-          resolve(filtered.sort((a, b) => a.timestamp - b.timestamp));
+          resolve(filterAndSort(req.result || []));
         };
 
         req.onerror = () => {
-          resolve(Array.from(this.memoryFallback.values()));
+          resolve(filterAndSort(Array.from(this.memoryFallback.values())));
         };
       });
     } catch (_) {
-      return Array.from(this.memoryFallback.values());
+      return filterAndSort(Array.from(this.memoryFallback.values()));
     }
   }
 
@@ -202,9 +206,10 @@ class IndexedDBQueueService {
             item.retryCount = (item.retryCount || 0) + 1;
             store.put(item);
           }
-          resolve();
         };
-        getReq.onerror = () => resolve();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
       });
     } catch (_) {}
   }
@@ -238,9 +243,10 @@ class IndexedDBQueueService {
             item.lastError = error;
             store.put(item);
           }
-          resolve();
         };
-        getReq.onerror = () => resolve();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
       });
     } catch (_) {}
   }
@@ -258,9 +264,10 @@ class IndexedDBQueueService {
         await new Promise<void>((resolve) => {
           const tx = db.transaction(STORE_NAME, 'readwrite');
           const store = tx.objectStore(STORE_NAME);
-          const req = store.delete(id);
-          req.onsuccess = () => resolve();
-          req.onerror = () => resolve();
+          store.delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
         });
       }
 

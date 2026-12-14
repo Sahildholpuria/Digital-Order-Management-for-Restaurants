@@ -1,5 +1,5 @@
 export const APP_VERSION = "2.5.1";
-export const APP_BUILD_DATE = "October 2026";
-export const APP_BUILD_TIMESTAMP = "2026-10-29T08:54:01.968Z";
-export const APP_GIT_COMMIT = "7a9ddeb";
+export const APP_BUILD_DATE = "December 2026";
+export const APP_BUILD_TIMESTAMP = "2026-12-14T12:33:19.769Z";
+export const APP_GIT_COMMIT = "a4fd2f0";
 export const APP_NAME = "RestaurantsOS";

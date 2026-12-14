@@ -21,7 +21,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
-  const { loginMockUser } = useRestaurant();
+  const { loginMockUser, setCurrentUser } = useRestaurant();
 
   const isFirebase = isSupabaseConfigured;
 
@@ -81,14 +81,19 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           console.warn('Profile fetch notice in Login:', e);
         }
 
-        const isSuper = !!profileData?.is_super_admin || data.user.email === 'superadmin@restaurant.com';
-        const activeRest = profileData?.restaurant_id || localStorage.getItem('last_active_staff_restaurant_id') || 'test-restaurant';
+        const isSuper = !!profileData?.is_super_admin;
+        if (!isSuper && (!profileData || !profileData.restaurant_id)) {
+          await supabase.auth.signOut().catch(() => {});
+          throw new Error('Staff profile or restaurant assignment not found. Please contact your administrator.');
+        }
+
+        const activeRest = profileData?.restaurant_id;
         profile = {
           id: data.user.id,
           restaurantId: isSuper ? undefined : activeRest,
           name: profileData?.name || data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'Staff',
           email: data.user.email || '',
-          role: profileData?.role || 'admin',
+          role: profileData?.role || 'waiter',
           isSuperAdmin: isSuper,
           createdAt: profileData?.created_at || new Date().toISOString(),
         };
@@ -99,6 +104,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
             localStorage.setItem('last_active_staff_restaurant_id', profile.restaurantId);
           }
         } catch (_) {}
+        setCurrentUser(profile);
       }
 
       onSuccess(profile);
@@ -232,8 +238,10 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
               {mockRoles.map((r) => (
                 <button
                   key={r.role}
+                  type="button"
+                  disabled={loading}
                   onClick={() => handleMockRoleLogin(r.role)}
-                  className="w-full text-left bg-[#070B14]/60 hover:bg-emerald-950/20 border border-white/5 hover:border-emerald-500/30 p-3.5 rounded-2xl transition-all duration-200 flex items-center gap-3.5 group cursor-pointer"
+                  className="w-full text-left bg-[#070B14]/60 hover:bg-emerald-950/20 border border-white/5 hover:border-emerald-500/30 p-3.5 rounded-2xl transition-all duration-200 flex items-center gap-3.5 group cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span className={`w-3 h-3 rounded-full ${r.color} group-hover:scale-125 transition-transform shadow-[0_0_10px_rgba(16,185,129,0.5)]`} />
                   <div className="flex-1">

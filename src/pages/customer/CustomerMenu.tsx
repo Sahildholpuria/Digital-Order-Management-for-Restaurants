@@ -248,7 +248,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
       if (!item.isAvailable) return false;
       const matchesSearch = !query || 
                             item.name.toLowerCase().includes(query) || 
-                            item.description.toLowerCase().includes(query);
+                            (item.description || '').toLowerCase().includes(query);
       const matchesCategory = selectedCategory === 'all' || item.categoryId === selectedCategory;
 
       // Extract attributes safely
@@ -410,13 +410,23 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
     }
   }, [upsellState]);
 
+  const findFoodItemForCartId = (cartItemId: string): FoodItem | undefined => {
+    const exact = foodItems.find(f => f.id === cartItemId);
+    if (exact) return exact;
+    // Match longest food item ID prefix to avoid prefix collision (e.g. item-1 matching item-10)
+    return [...foodItems]
+      .sort((a, b) => b.id.length - a.id.length)
+      .find(f => cartItemId.startsWith(`${f.id}-`));
+  };
+
   // Frequently paired recommendations in Cart Drawer
   const cartPairedRecommendations = useMemo(() => {
     if (cart.length === 0) return [];
-    const lastItemInCart = foodItems.find(f => f.id === cart[cart.length - 1]?.itemId);
+    const lastCartItem = cart[cart.length - 1];
+    const lastItemInCart = lastCartItem ? findFoodItemForCartId(lastCartItem.itemId) : undefined;
     if (!lastItemInCart) {
       return foodItems
-        .filter(f => f.isAvailable && !cart.some(c => c.itemId === f.id) && (f.isPopular || f.isRecommended))
+        .filter(f => f.isAvailable && !cart.some(c => findFoodItemForCartId(c.itemId)?.id === f.id) && (f.isPopular || f.isRecommended))
         .slice(0, 3);
     }
     return getPairedItems(lastItemInCart);
@@ -502,10 +512,13 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
     setIsPlacingOrder(true);
     try {
       const placed = await placeOrder(
-        specialInstructions,
+        undefined,
         customerOrderType,
         customerOrderType === "takeaway" ? { name: customerName, phone: customerPhone } : undefined
       );
+      try {
+        sessionStorage.setItem(`guest_order_${placed.id}`, JSON.stringify(placed));
+      } catch (_) {}
       setOrderSuccess(placed);
       setIsCartOpen(false);
       
@@ -592,7 +605,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
       t.number.replace(/^table[\s\-_]*/i, '').trim() === cleanId ||
       currentTable?.id === tableId
     );
-  }, [tablesLoaded, settings, tables, tableId]);
+  }, [tablesLoaded, settings, tables, tableId, currentTable?.id]);
 
   const isTableResolutionFailed = tableNotFound || (resolutionTimedOut && (!settings || !tablesLoaded)) || isTableMissingInRestaurant;
 
@@ -750,7 +763,13 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
 
           <button
             onClick={() => {
-              window.location.pathname = `/menu/${tableId}/track/${orderSuccess.id}`;
+              const target = `/menu/${tableId}/track/${orderSuccess.id}`;
+              try {
+                window.history.pushState(null, '', target);
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              } catch (_) {
+                window.location.pathname = target;
+              }
             }}
             className="btn-asym w-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 font-semibold py-3.5 px-6 text-sm flex items-center justify-center gap-1.5 hover:opacity-90 transition-all"
           >
@@ -776,7 +795,8 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
       {/* Cart Items list */}
       <div className="flex-1 overflow-y-auto space-y-4 pr-1 scrollbar-thin">
         {cart.map(c => {
-          const itemImage = foodItems.find(f => f.id === c.itemId)?.image;
+          const foodItemObj = findFoodItemForCartId(c.itemId);
+          const itemImage = foodItemObj?.image;
           return (
             <div key={c.itemId} className="flex gap-3 items-center pb-4 border-b border-slate-100/50 dark:border-slate-800/40">
               {itemImage && (
@@ -787,8 +807,8 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 min-w-0">
                   {(() => {
-                    const foodItemObj = foodItems.find(f => f.id === c.itemId);
-                    const cartDType = foodItemObj?.dietaryType || (foodItemObj?.isVeg ? 'veg' : 'non_veg');
+                    const parsedCartFood = foodItemObj?.description ? parseFoodItemDescription(foodItemObj.description) : undefined;
+                    const cartDType: DietaryType = foodItemObj?.dietaryType || parsedCartFood?.dietaryType || (foodItemObj?.isVeg === false ? 'non_veg' : 'veg');
                     return <FSSAIIndicator type={cartDType} size={12} />;
                   })()}
                   <h4 className="font-bold text-slate-800 dark:text-slate-100 text-xs truncate leading-snug">{c.name}</h4>
@@ -850,7 +870,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
                     </p>
                   </div>
                   <p className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
-                    +{settings?.currency || '₹'}{item.price.toFixed(0)}
+                    +{settings?.currency || '₹'}{(item.price * (1 - (item.discountPercentage || 0) / 100)).toFixed(0)}
                   </p>
                 </div>
                 <button
@@ -1162,7 +1182,13 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
                           <button
                             onClick={() => {
                               setIsOrdersOpen(false);
-                              window.location.pathname = `/menu/${tableId}/track/${order.id}`;
+                              const target = `/menu/${tableId}/track/${order.id}`;
+                              try {
+                                window.history.pushState(null, '', target);
+                                window.dispatchEvent(new PopStateEvent('popstate'));
+                              } catch (_) {
+                                window.location.pathname = target;
+                              }
                             }}
                             className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer shadow-md shadow-emerald-600/20 active:scale-95"
                           >
@@ -1455,7 +1481,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
                             {(() => {
                               const cardPortions = getItemPortions(item);
                               const hasPortions = cardPortions.length > 0;
-                              const inCartItems = cart.filter(c => c.itemId === item.id || c.itemId.startsWith(`${item.id}-`));
+                              const inCartItems = cart.filter(c => findFoodItemForCartId(c.itemId)?.id === item.id);
                               const totalInCart = inCartItems.reduce((acc, c) => acc + c.quantity, 0);
 
                               if (hasPortions) {
@@ -1594,7 +1620,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
               className="btn-asym bg-white text-neutral-950 font-semibold px-4 py-2.5 text-xs flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
             >
               <span>Review Cart</span>
-              <ArrowRight className="w-4 h-4 text-white" />
+              <ArrowRight className="w-4 h-4 text-neutral-950" />
             </button>
           </div>
         </div>
@@ -1707,7 +1733,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
                       </p>
                     </div>
                     <p className="text-[11px] font-black text-emerald-400 mt-0.5">
-                      +{settings?.currency || '₹'}{paired.price.toFixed(0)}
+                      +{settings?.currency || '₹'}{(paired.price * (1 - (paired.discountPercentage || 0) / 100)).toFixed(0)}
                     </p>
                   </div>
                   <button
