@@ -78,6 +78,7 @@ interface RestaurantContextType {
   deleteCategory: (categoryId: string) => Promise<void>;
   addFoodItem: (item: FoodItem) => Promise<void>;
   deleteFoodItem: (itemId: string) => Promise<void>;
+  addMenuBulk: (newCategories: MenuCategory[], itemsToSave: FoodItem[]) => Promise<void>;
   updateSettings: (updates: Partial<RestaurantSettings>) => Promise<void>;
   addPaymentRecord: (payment: PaymentRecord) => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
@@ -1892,6 +1893,36 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  const addMenuBulk = async (newCategories: MenuCategory[], itemsToSave: FoodItem[]) => {
+    const prevCats = categories;
+    const prevFood = foodItems;
+
+    if (newCategories.length > 0) {
+      setCategories(prev => {
+        const merged = new Map(prev.map(c => [c.id, c]));
+        for (const cat of newCategories) merged.set(cat.id, cat);
+        return Array.from(merged.values()).sort((a, b) => a.order - b.order);
+      });
+    }
+    if (itemsToSave.length > 0) {
+      setFoodItems(prev => {
+        const merged = new Map(prev.map(f => [f.id, f]));
+        for (const item of itemsToSave) merged.set(item.id, item);
+        return Array.from(merged.values());
+      });
+    }
+
+    try {
+      // Categories must persist first so foreign keys on food_items.category_id never fail
+      await dbService.saveCategoriesBulk(restaurantId, newCategories);
+      await dbService.saveFoodItemsBulk(restaurantId, itemsToSave);
+    } catch (err) {
+      setCategories(prevCats);
+      setFoodItems(prevFood);
+      throw err;
+    }
+  };
+
   const updateSettings = async (updates: Partial<RestaurantSettings>) => {
     const prevSettings = settings;
     setSettings(prev => prev ? { ...prev, ...updates } : null);
@@ -2071,6 +2102,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       deleteCategory,
       addFoodItem,
       deleteFoodItem,
+      addMenuBulk,
       updateSettings,
       addPaymentRecord,
       markNotificationRead,

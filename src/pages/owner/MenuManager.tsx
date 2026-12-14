@@ -21,11 +21,13 @@ import {
   Loader2,
   AlertCircle,
   Wheat,
-  UtensilsCrossed
+  UtensilsCrossed,
+  Zap
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../../services/supabase';
 import { parseFoodItemDescription, serializeFoodItemDescription } from '../../services/database';
 import { FSSAIIndicator } from '../../components/FSSAIIndicator';
+import { BulkMenuImportModal } from '../../components/menu/BulkMenuImportModal';
 
 export const MenuManager: React.FC = () => {
   const { 
@@ -35,6 +37,7 @@ export const MenuManager: React.FC = () => {
     deleteCategory, 
     addFoodItem, 
     deleteFoodItem, 
+    addMenuBulk,
     settings,
     showToast,
     askConfirmation,
@@ -42,6 +45,7 @@ export const MenuManager: React.FC = () => {
   } = useRestaurant();
 
   const [activeCategoryId, setActiveCategoryId] = useState<string>('all');
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   // Category Edit States
   const [isCatOpen, setIsCatOpen] = useState(false);
@@ -386,14 +390,25 @@ export const MenuManager: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAddItem}
-          disabled={categories.length === 0}
-          className="bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm shadow-brand-500/20 cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add Food Item</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsBulkImportOpen(true)}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95 transition-all"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Quick Bulk Import</span>
+          </button>
+
+          <button
+            onClick={handleOpenAddItem}
+            disabled={categories.length === 0}
+            className="bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm shadow-brand-500/20 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Food Item</span>
+          </button>
+        </div>
       </div>
 
       {/* Main menu content layout */}
@@ -483,8 +498,21 @@ export const MenuManager: React.FC = () => {
         {/* Menu Items Grid (Compact & Dense) */}
         <div className="lg:col-span-3">
           {filteredItems.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-2xl p-8 text-center text-xs text-slate-400">
-              No food items found in this category. Click "Add Food Item" to start creating.
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-2xl p-8 text-center space-y-3">
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                No food items found in this category yet.
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Onboarding a restaurant? Paste their WhatsApp/PDF menu, upload a CSV, or convert a menu photo via AI in seconds.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsBulkImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow-sm"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Quick Bulk Import Menu</span>
+              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-3.5">
@@ -1134,6 +1162,20 @@ export const MenuManager: React.FC = () => {
           </form>
         </div>
       )}
+
+      <BulkMenuImportModal
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        restaurantId={restaurantId}
+        restaurantName={settings?.name}
+        currency={currency}
+        existingCategories={categories}
+        existingItems={foodItems}
+        onImportComplete={async ({ newCategories, itemsToSave }) => {
+          await addMenuBulk(newCategories, itemsToSave);
+        }}
+        showToast={showToast}
+      />
 
     </div>
   );

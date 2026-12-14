@@ -1815,6 +1815,24 @@ export const dbService = {
     }
   },
 
+  async saveCategoriesBulk(restaurantId: string, categoriesToSave: MenuCategory[]): Promise<void> {
+    if (categoriesToSave.length === 0) return;
+    if (isSupabaseConfigured) {
+      const rows = categoriesToSave.map(cat => mapCategoryToDb(cat, restaurantId));
+      const { error } = await supabase.from('categories').upsert(rows);
+      if (error) throw error;
+    } else {
+      const data = localStorage.getItem('restaurant_categories');
+      const existing: any[] = data ? JSON.parse(data) : [];
+      const map = new Map<string, any>(existing.map(c => [c.id, c]));
+      for (const cat of categoriesToSave) {
+        map.set(cat.id, { ...cat, restaurant_id: restaurantId });
+      }
+      localStorage.setItem('restaurant_categories', JSON.stringify(Array.from(map.values())));
+      notifyLocalSubscribers();
+    }
+  },
+
   // 5. FOOD ITEMS (Real-time Subscribe & CRUD)
   subscribeFoodItems(restaurantId: string, callback: (items: FoodItem[]) => void) {
     if (isSupabaseConfigured) {
@@ -1936,6 +1954,24 @@ export const dbService = {
       let items: FoodItem[] = data ? JSON.parse(data) : [];
       items = items.filter(i => i.id !== itemId);
       localStorage.setItem('restaurant_foodItems', JSON.stringify(items));
+      notifyLocalSubscribers();
+    }
+  },
+
+  async saveFoodItemsBulk(restaurantId: string, itemsToSave: FoodItem[]): Promise<void> {
+    if (itemsToSave.length === 0) return;
+    if (isSupabaseConfigured) {
+      const rows = itemsToSave.map(item => mapFoodItemToDb(item, restaurantId));
+      const { error } = await supabase.from('food_items').upsert(rows);
+      if (error) throw error;
+    } else {
+      const data = localStorage.getItem('restaurant_foodItems');
+      const existing: any[] = data ? JSON.parse(data) : [];
+      const map = new Map<string, any>(existing.map(i => [i.id, i]));
+      for (const item of itemsToSave) {
+        map.set(item.id, { ...item, restaurant_id: restaurantId });
+      }
+      localStorage.setItem('restaurant_foodItems', JSON.stringify(Array.from(map.values())));
       notifyLocalSubscribers();
     }
   },

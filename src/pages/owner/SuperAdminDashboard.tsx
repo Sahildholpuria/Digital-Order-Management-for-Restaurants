@@ -4,6 +4,7 @@ import { RestaurantSettings, UserProfile, SaaSAnnouncement } from '../../types';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { PageLoader } from '../../components/PageLoader';
 import { getPublicMenuBaseUrl } from '../../utils/tableUtils';
+import { BulkMenuImportModal } from '../../components/menu/BulkMenuImportModal';
 import { 
   getSubscriptionPlans,
   getPlanById,
@@ -54,7 +55,8 @@ import {
   MessageSquare,
   Mail,
   Share2,
-  AlertTriangle
+  AlertTriangle,
+  UtensilsCrossed
 } from 'lucide-react';
 
 const getPlanLabel = (type?: string): string => {
@@ -202,6 +204,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
   // Broadcast Announcement Form States
   const [isAnnModalOpen, setIsAnnModalOpen] = useState(false);
+  const [menuImportRest, setMenuImportRest] = useState<RestaurantSettings | null>(null);
+  const [openMenuAfterOnboard, setOpenMenuAfterOnboard] = useState(true);
   const [annTitle, setAnnTitle] = useState('');
   const [annMessage, setAnnMessage] = useState('');
   const [annType, setAnnType] = useState<'info' | 'warning' | 'success' | 'urgent'>('info');
@@ -463,6 +467,29 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       await dbService.createRestaurant(newRest);
       setIsModalOpen(false);
       showToast('Restaurant onboarded successfully!', 'success');
+
+      if (openMenuAfterOnboard) {
+        setMenuImportRest({
+          id: cleanSlug,
+          name: name.trim(),
+          address: '',
+          phone: phone.trim(),
+          email: email.trim(),
+          gstNumber: '',
+          taxPercentage: 5,
+          currency: '₹',
+          openingHours: '09:00',
+          closingHours: '23:00',
+          themeColor: '#064E3B',
+          enableWaiterCall: true,
+          enableBillRequest: true,
+          enableSoundNotification: true,
+          subscriptionStatus: status,
+          subscriptionExpiresAt: expiryDateTime,
+          planType: planType === 'starter' ? 'starter' : 'pro',
+          createdAt: startDateTime,
+        });
+      }
 
       // Reset form
       setRestId('');
@@ -1657,6 +1684,15 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
                         <button
                           type="button"
+                          onClick={() => setMenuImportRest(r)}
+                          className="col-span-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-2 rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <UtensilsCrossed className="w-3.5 h-3.5" />
+                          <span>Quick Import Menu</span>
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => handleOpenSubModal(r)}
                           className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-bold py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                         >
@@ -1837,6 +1873,16 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                               <span>Portal</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setMenuImportRest(r)}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black px-2.5 py-1.5 rounded-xl transition-all shadow-xs hover:-translate-y-0.5 active:scale-95 cursor-pointer inline-flex items-center gap-1"
+                              title="Bulk Import / Paste Menu Items for this Restaurant"
+                            >
+                              <UtensilsCrossed className="w-3.5 h-3.5" />
+                              <span>+ Menu</span>
                             </button>
 
                             <button
@@ -2320,6 +2366,18 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                   </div>
                 </div>
               </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/40 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={openMenuAfterOnboard}
+                  onChange={(e) => setOpenMenuAfterOnboard(e.target.checked)}
+                  className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                />
+                <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                  Open Quick Bulk Menu Importer right after onboarding
+                </span>
+              </label>
 
               <div className="flex gap-3 mt-4">
                 <button
@@ -3385,6 +3443,16 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </form>
           </div>
         </div>
+      )}
+      {menuImportRest && (
+        <BulkMenuImportModal
+          isOpen={Boolean(menuImportRest)}
+          onClose={() => setMenuImportRest(null)}
+          restaurantId={menuImportRest.id}
+          restaurantName={menuImportRest.name}
+          currency={menuImportRest.currency || '₹'}
+          showToast={showToast}
+        />
       )}
     </div>
   );
