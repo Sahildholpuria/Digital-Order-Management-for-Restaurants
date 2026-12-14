@@ -1,10 +1,9 @@
 import { RestaurantOrder, RestaurantSettings } from "../types";
 import { qzTrayService, PaperWidth } from "../services/qzTrayService";
 import { bluetoothPrinterService } from "../services/bluetoothPrinterService";
-import { electronService } from "../services/electronService";
 
 export type { PaperWidth };
-export type PrintMode = "native" | "qz-tray" | "browser" | "bluetooth" | "none";
+export type PrintMode = "qz-tray" | "browser" | "bluetooth" | "none";
 
 export const isMobileDevice = (): boolean => {
   if (typeof window === "undefined") return false;
@@ -122,35 +121,7 @@ class PrintQueueManager {
       }
     }
 
-    // 1.5. Native Silent Thermal Printing in Desktop App (Windows & Mac)
-    if (electronService.isElectron()) {
-      try {
-        const qzConfig = qzTrayService.getConfig();
-        const targetPrinter = task.printerName || (task.type === "kot" ? qzConfig.kotPrinter : qzConfig.billPrinter);
-        if (!task.forcePrint) {
-          if (task.type === "kot" && qzConfig.autoPrintKOT === false) {
-            return { success: true, mode: "none", message: "Auto-print KOT disabled" };
-          }
-          if (task.type === "bill" && qzConfig.autoPrintBill === false) {
-            return { success: true, mode: "none", message: "Auto-print Bill disabled" };
-          }
-        }
-
-        const res = await electronService.printThermalReceipt({
-          html: task.html,
-          deviceName: targetPrinter,
-          silent: !task.forcePrint,
-        });
-
-        if (res.success) {
-          return { success: true, mode: "native", message: "Dispatched to native desktop printer" };
-        }
-      } catch (electronErr) {
-        console.warn("[PrintQueue] Electron native print error:", electronErr);
-      }
-    }
-
-    // 2. Silent direct thermal printing via QZ Tray (if connected to desktop daemon)
+    // 2. Silent direct thermal printing via QZ Tray (in desktop/laptop browser)
     const qzConfig = qzTrayService.getConfig();
     const targetPrinter = task.printerName || (task.type === "kot" ? qzConfig.kotPrinter : qzConfig.billPrinter);
 

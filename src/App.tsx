@@ -41,8 +41,6 @@ import { PWAInstallButton } from './components/common/PWAInstallButton';
 import { APP_VERSION } from './config/appVersion';
 import { HelpSupportModal } from './components/common/HelpSupportModal';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
-import { UpdateModal } from './components/common/UpdateModal';
-import electronService from './services/electronService';
 
 import { 
   ChevronDown,
@@ -231,13 +229,6 @@ export const isAdminPortalRoute = (pathname: string): boolean => {
   if (directMatch && VALID_ADMIN_TABS.includes(directMatch[1] as AdminTab) && !DIRECT_STANDALONE_PATHS.has(directMatch[1])) {
     return true;
   }
-  
-  // Desktop Electron (file:// or packaged app index.html) defaults to Admin/POS portal
-  if (typeof window !== 'undefined' && (Boolean((window as any).electronAPI?.isElectron) || window.location.protocol === 'file:')) {
-    if (pathname.endsWith('index.html') || pathname === '/' || pathname === '') {
-      return true;
-    }
-  }
   return false;
 };
 
@@ -245,43 +236,11 @@ export const App: React.FC = () => {
   const { currentUser, logoutUser, loading, settings, restaurantId, setRestaurantId, lang, setLang, t, orders, qzStatus, connectQZTray, refreshData } = useRestaurant();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
-  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
-  const [updateAvailableInfo, setUpdateAvailableInfo] = useState<any>(null);
   const [hasPendingRenewalRefresh, setHasPendingRenewalRefresh] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
-  // Listen for native desktop update triggers & status changes
-  useEffect(() => {
-    const unsubTrigger = electronService.onTriggerCheckUpdates(() => {
-      setIsUpdateModalOpen(true);
-    });
-
-    const unsubStatus = electronService.onUpdateStatusChange((payload) => {
-      if (payload.status === 'available') {
-        setUpdateAvailableInfo(payload.info);
-      }
-    });
-
-    return () => {
-      unsubTrigger();
-      unsubStatus();
-    };
-  }, []);
-
   // Navigation Routing States
-  const [currentPath, setCurrentPath] = useState(() => {
-    const isDesktop = typeof window !== 'undefined' && (Boolean((window as any).electronAPI?.isElectron) || window.location.protocol === 'file:');
-    const path = window.location.pathname;
-    if (isDesktop && (path.endsWith('index.html') || path === '/' || path === '')) {
-      const savedUser = localStorage.getItem('restaurant_current_user');
-      const savedTab = localStorage.getItem('pos_portal_active_tab') || 'dashboard';
-      if (savedUser) {
-        return `/admin/${savedTab}`;
-      }
-      return '/login';
-    }
-    return path;
-  });
+  const [currentPath, setCurrentPath] = useState(() => window.location.pathname);
   const [currentHash, setCurrentHash] = useState(window.location.hash);
   const [currentSearch, setCurrentSearch] = useState(window.location.search);
   const [impersonatedTenantId, setImpersonatedTenantId] = useState<string | null>(() => {
@@ -331,11 +290,8 @@ export const App: React.FC = () => {
     setActiveTab(tabId);
     localStorage.setItem("pos_portal_active_tab", tabId);
     const newPath = `/admin/${tabId}`;
-    const isDesktop = typeof window !== 'undefined' && (Boolean((window as any).electronAPI?.isElectron) || window.location.protocol === 'file:');
-    if (!isDesktop && window.location.protocol !== 'file:') {
-      if (window.location.pathname !== newPath || window.location.hash) {
-        try { window.history.pushState(null, "", newPath); } catch (_) {}
-      }
+    if (window.location.pathname !== newPath || window.location.hash) {
+      try { window.history.pushState(null, "", newPath); } catch (_) {}
     }
     setCurrentPath(newPath);
     setCurrentHash("");
@@ -445,22 +401,16 @@ export const App: React.FC = () => {
     if (isAdminPortalRoute(currentPath)) {
       localStorage.setItem("pos_portal_active_tab", activeTab);
       const targetPath = `/admin/${activeTab}`;
-      const isDesktop = typeof window !== 'undefined' && (Boolean((window as any).electronAPI?.isElectron) || window.location.protocol === 'file:');
-      if (!isDesktop && window.location.protocol !== 'file:') {
-        if (window.location.pathname !== targetPath || window.location.hash) {
-          try { window.history.replaceState(null, "", targetPath); } catch (_) {}
-          setCurrentPath(targetPath);
-          setCurrentHash("");
-        }
-      } else {
+      if (window.location.pathname !== targetPath || window.location.hash) {
+        try { window.history.replaceState(null, "", targetPath); } catch (_) {}
         setCurrentPath(targetPath);
+        setCurrentHash("");
       }
     }
   }, [activeTab, currentPath]);
 
   const navigateTo = (pathOrUrl: string, hash: string = "") => {
     try {
-      const isDesktop = typeof window !== 'undefined' && (Boolean((window as any).electronAPI?.isElectron) || window.location.protocol === 'file:');
       let targetPath = pathOrUrl;
       let targetHash = hash;
       let targetSearch = "";
@@ -476,15 +426,9 @@ export const App: React.FC = () => {
         targetSearch = parsed.search;
       } catch (_) {}
 
-      if (!isDesktop && window.location.protocol !== 'file:') {
-        try {
-          window.history.pushState(null, "", targetPath + targetSearch + targetHash);
-        } catch (_) {}
-      } else {
-        try {
-          window.history.pushState(null, "", '#' + targetPath + targetSearch);
-        } catch (_) {}
-      }
+      try {
+        window.history.pushState(null, "", targetPath + targetSearch + targetHash);
+      } catch (_) {}
 
       setCurrentPath(targetPath);
       setCurrentHash(targetHash);
@@ -1010,21 +954,6 @@ export const App: React.FC = () => {
 
               {/* Right Action Controls & User Profile */}
               <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-                
-                {/* Available Desktop/App Update Notification Pill */}
-                {updateAvailableInfo && (
-                  <button
-                    onClick={() => setIsUpdateModalOpen(true)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 text-[11px] font-black shadow-xs animate-pulse cursor-pointer transition-all"
-                    title={`New version v${updateAvailableInfo.version} is available! Click to update.`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
-                    <span className="hidden sm:inline">Update Ready</span>
-                    <span className="font-mono text-[10px] bg-emerald-500 text-white px-1.5 py-0.2 rounded font-bold">
-                      v{updateAvailableInfo.version}
-                    </span>
-                  </button>
-                )}
 
                 {/* QZ Tray Thermal Status Badge */}
                 <div 
@@ -1243,25 +1172,17 @@ export const App: React.FC = () => {
                           </button>
                         </div>
 
-                        {/* Check for Updates Action & App Version Badge */}
+                        {/* Web App Version Badge */}
                         <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setUserMenuOpen(false);
-                              setIsUpdateModalOpen(true);
-                            }}
-                            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer group"
-                            title="Check for desktop & web updates"
-                          >
-                            <div className="flex items-center gap-2">
-                              <Sparkles className="w-4 h-4 text-emerald-500 group-hover:rotate-12 transition-transform" />
-                              <span>Check for Updates</span>
-                            </div>
-                            <span className="font-mono text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700/60 group-hover:border-emerald-500/50 transition-colors">
+                          <div className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+                            <span className="flex items-center gap-2">
+                              <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                              <span>Web App</span>
+                            </span>
+                            <span className="font-mono text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700/60">
                               v{APP_VERSION}
                             </span>
-                          </button>
+                          </div>
                         </div>
                       </div>
                     </>
@@ -1528,20 +1449,15 @@ export const App: React.FC = () => {
                 <span>{t.logOut}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setIsUpdateModalOpen(true)}
-                className="w-full pt-1 px-1 text-center flex items-center justify-between text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer font-medium group"
-                title="Click to check for application updates"
-              >
-                <span className="flex items-center gap-1 group-hover:text-emerald-500 transition-colors">
+              <div className="w-full pt-1 px-1 flex items-center justify-between text-[10px] text-slate-400 font-medium">
+                <span className="flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-emerald-500" />
-                  <span>RestaurantsOS POS</span>
+                  <span>RestaurantsOS Web POS</span>
                 </span>
-                <span className="font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700/60 group-hover:border-emerald-500/50 transition-colors">
+                <span className="font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700/60">
                   v{APP_VERSION}
                 </span>
-              </button>
+              </div>
             </div>
           </aside>
 
@@ -1839,10 +1755,6 @@ export const App: React.FC = () => {
       {renderAppContent()}
       <ToastContainer />
       <CustomConfirmModal />
-      <UpdateModal 
-        isOpen={isUpdateModalOpen} 
-        onClose={() => setIsUpdateModalOpen(false)} 
-      />
     </>
   );
 };

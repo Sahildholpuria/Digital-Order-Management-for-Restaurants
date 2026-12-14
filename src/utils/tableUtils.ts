@@ -113,9 +113,7 @@ export const sanitizeOrderTableName = (
 
 /**
  * Returns the public web base URL for customer QR codes and menu links.
- * When running inside native desktop apps (Electron, where window.location.origin is "file://"),
- * this reliably falls back to settings.websiteUrl or https://app.restaurantsos.in
- * so customer smartphone cameras always navigate to the public web application.
+ * Uses settings.websiteUrl, the current browser origin, or VITE_PUBLIC_APP_URL fallback.
  */
 export const getPublicMenuBaseUrl = (websiteUrl?: string | null): string => {
   if (websiteUrl && /^https?:\/\//i.test(websiteUrl.trim())) {

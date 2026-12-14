@@ -216,10 +216,10 @@ const DesktopInstallModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
         <div className="space-y-1">
           <h3 className="text-base font-black text-slate-900 dark:text-white">
-            Install Desktop / Mobile App
+            Pin Web App Shortcut
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Run RestaurantsOS in a dedicated fullscreen desktop app with instant offline POS billing:
+            Open RestaurantsOS quickly from your browser in a clean fullscreen window:
           </p>
         </div>
 

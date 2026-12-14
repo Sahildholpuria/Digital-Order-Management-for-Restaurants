@@ -34,13 +34,10 @@ import {
 } from "lucide-react";
 import { bluetoothPrinterService, BluetoothPrinterDevice } from "../../services/bluetoothPrinterService";
 import { APP_VERSION } from "../../config/appVersion";
-import electronService from "../../services/electronService";
-import { UpdateModal } from "../../components/common/UpdateModal";
 
 export const SettingsManager: React.FC = () => {
   const [btDevice, setBtDevice] = useState<BluetoothPrinterDevice | null>(bluetoothPrinterService.getConnectedDevice());
   const [isBtConnecting, setIsBtConnecting] = useState(false);
-  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
 
   useEffect(() => {
     return bluetoothPrinterService.subscribe(setBtDevice);
@@ -1180,7 +1177,7 @@ export const SettingsManager: React.FC = () => {
             </div>
 
             <p className="text-[11px] text-slate-400 leading-normal">
-              Check for new releases, bug fixes, and printer optimizations. Updates are applied seamlessly in-place without manual reinstalls.
+              RestaurantsOS runs directly in your browser across mobile phones, tablets, laptops, and desktop PCs with automatic cloud updates.
             </p>
 
             <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800 space-y-3">
@@ -1188,25 +1185,28 @@ export const SettingsManager: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-1.5 font-bold text-xs text-slate-700 dark:text-slate-200">
                     <Cpu className="w-3.5 h-3.5 text-slate-400" />
-                    <span>
-                      {electronService.getPlatform() === 'win32' ? 'Windows Desktop POS (64-bit)' :
-                       electronService.getPlatform() === 'darwin' ? 'macOS Native Application' :
-                       electronService.getPlatform() === 'linux' ? 'Linux Desktop App' :
-                       'Cloud Web POS'}
-                    </span>
+                    <span>Cloud Web POS (Browser Only)</span>
                   </div>
                   <p className="text-[10px] text-slate-400 mt-0.5">
-                    Installed Version: <span className="font-mono font-bold">v{APP_VERSION}</span>
+                    Current Web Version: <span className="font-mono font-bold">v{APP_VERSION}</span>
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setIsUpdateModalOpen(true)}
+                  onClick={async () => {
+                    try {
+                      if ("serviceWorker" in navigator) {
+                        const reg = await navigator.serviceWorker.getRegistration();
+                        await reg?.update();
+                      }
+                    } catch (_) {}
+                    window.location.reload();
+                  }}
                   className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm shadow-emerald-600/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Check for Updates</span>
+                  <span>Refresh Web App</span>
                 </button>
               </div>
 
@@ -1214,7 +1214,7 @@ export const SettingsManager: React.FC = () => {
               <div className="pt-2 border-t border-slate-200/50 dark:border-slate-700/50 flex items-start gap-2 text-[10px] text-slate-500 dark:text-slate-400">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                 <span>
-                  <strong>100% Data & Settings Persistence:</strong> Updates only replace application code. Your restaurant tables, categories, thermal printer setups, offline KOT queues, and credentials are safe and unaffected.
+                  <strong>100% Data & Settings Persistence:</strong> Your restaurant tables, categories, thermal printer setups, offline KOT queues, and credentials are safely persisted in the cloud and browser storage.
                 </span>
               </div>
             </div>
@@ -1223,11 +1223,6 @@ export const SettingsManager: React.FC = () => {
         </div>
 
       </div>
-
-      <UpdateModal
-        isOpen={isUpdateModalOpen}
-        onClose={() => setIsUpdateModalOpen(false)}
-      />
 
     </form>
   );
