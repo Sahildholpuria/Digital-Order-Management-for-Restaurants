@@ -27,14 +27,14 @@ export const PageLoader: React.FC<PageLoaderProps> = ({
   return (
     <div className={`flex flex-col items-center justify-center text-center animate-fade-in transition-all font-sans select-none ${
       fullScreen 
-        ? 'fixed inset-0 z-50 bg-[#070B14]/95 dark:bg-[#070B14]/98 backdrop-blur-2xl text-white p-8' 
+        ? 'fixed inset-0 z-50 bg-slate-50/95 dark:bg-[#070B14]/98 backdrop-blur-2xl text-slate-900 dark:text-white p-8' 
         : compact 
-          ? 'py-8 px-4 w-full text-slate-800 dark:text-white' 
-          : 'min-h-[45vh] w-full p-8 text-slate-800 dark:text-white'
+          ? 'py-8 px-4 w-full text-slate-900 dark:text-white' 
+          : 'min-h-[45vh] w-full p-8 text-slate-900 dark:text-white'
     }`}>
       {/* Top Animated Laser Line for fullscreen mode */}
       {fullScreen && (
-        <div className="fixed top-0 left-0 right-0 h-1 bg-[#0B1120] overflow-hidden z-50">
+        <div className="fixed top-0 left-0 right-0 h-1 bg-slate-200 dark:bg-[#0B1120] overflow-hidden z-50">
           <div className="h-full bg-gradient-to-r from-emerald-500 via-teal-300 to-emerald-400 animate-loading-bar shadow-[0_0_10px_rgba(52,211,153,0.8)]"></div>
         </div>
       )}
@@ -100,29 +100,29 @@ export const PageLoader: React.FC<PageLoaderProps> = ({
       <div className="space-y-2 max-w-sm px-4">
         {/* Brand Stamp */}
         <div className="flex items-center justify-center gap-1.5 leading-none">
-          <span className="text-xs font-black font-sans tracking-tight text-white uppercase">
-            Restaurants <span className="text-emerald-400">OS</span>
+          <span className="text-xs font-black font-sans tracking-tight text-slate-900 dark:text-white uppercase">
+            Restaurants <span className="text-emerald-600 dark:text-emerald-400">OS</span>
           </span>
-          <span className="w-1 h-1 rounded-full bg-emerald-400 animate-ping"></span>
+          <span className="w-1 h-1 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-ping"></span>
         </div>
 
         {/* Main Status Text */}
         {message && (
-          <h3 className="text-[11px] sm:text-xs font-mono font-black tracking-widest text-emerald-300 dark:text-emerald-300 uppercase flex items-center justify-center gap-1.5 drop-shadow-sm">
+          <h3 className="text-[11px] sm:text-xs font-mono font-black tracking-widest text-emerald-700 dark:text-emerald-300 uppercase flex items-center justify-center gap-1.5 drop-shadow-sm">
             <span>{message}</span>
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
           </h3>
         )}
 
         {/* Descriptive Subtext */}
         {subtext && (
-          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-400 leading-relaxed font-sans">
+          <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400 leading-relaxed font-sans">
             {subtext}
           </p>
         )}
 
         {/* Micro Linear Progress Track */}
-        <div className="w-32 h-1 bg-slate-800/80 rounded-full overflow-hidden relative mx-auto mt-3 border border-white/5 shadow-inner">
+        <div className="w-32 h-1 bg-slate-200 dark:bg-slate-800/80 rounded-full overflow-hidden relative mx-auto mt-3 border border-slate-300/60 dark:border-white/5 shadow-inner">
           <div className="absolute top-0 bottom-0 bg-gradient-to-r from-emerald-500 via-teal-300 to-emerald-400 rounded-full animate-loading-bar shadow-[0_0_8px_rgba(52,211,153,0.7)]"></div>
         </div>
       </div>

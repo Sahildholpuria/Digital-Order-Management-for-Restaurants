@@ -162,13 +162,13 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
             onClick={navigateBackToMenu}
             className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer" aria-label="Back to menu"
           >
-            <ChevronLeft className="w-6 h-6 text-slate-655" />
+            <ChevronLeft className="w-6 h-6 text-slate-600 dark:text-slate-300" />
           </button>
           <div>
             <h1 className="text-base font-bold text-slate-800 dark:text-slate-100 font-sans">
               {t.trackOrderStatus}
             </h1>
-            <p className="text-xs text-slate-500">{order.orderNumber}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{order.orderNumber}</p>
           </div>
         </div>
       </header>
@@ -229,7 +229,7 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ orderId, tableId }) 
                           }`}>
                             {s.label}
                           </h4>
-                          <p className="text-xs text-slate-400 dark:text-slate-505 mt-0.5 leading-relaxed">{s.desc}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{s.desc}</p>
                         </div>
                       </div>
                     );

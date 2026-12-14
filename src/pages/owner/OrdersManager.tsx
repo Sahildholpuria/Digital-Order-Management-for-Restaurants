@@ -226,7 +226,7 @@ export const OrdersManager: React.FC = () => {
             {/* Audio speech notification controls & Test Chime */}
             <button
               onClick={() => testSoundAlert()}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold transition-all border bg-brand-50 border-brand-200 text-brand-600 dark:bg-brand-950/20 dark:border-brand-900/30 hover:bg-brand-100 dark:hover:bg-brand-900/40 cursor-pointer active:scale-95 shadow-2xs shrink-0"
+              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold transition-all border bg-brand-50 border-brand-200 text-brand-600 dark:text-brand-400 dark:bg-brand-950/20 dark:border-brand-900/30 hover:bg-brand-100 dark:hover:bg-brand-900/40 cursor-pointer active:scale-95 shadow-2xs shrink-0"
               title="Click to Test Sound Chime & Voice Alert"
             >
               <Volume2 className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
@@ -452,20 +452,20 @@ export const OrdersManager: React.FC = () => {
                   <div key={idx} className="flex justify-between items-center pb-3.5 border-b border-slate-50 dark:border-slate-800/40">
                     <div className="flex-1 pr-4">
                       <h4 className="font-bold text-sm text-slate-800 dark:text-slate-200">{item.name}</h4>
-                      <p className="text-xs text-brand-600 font-semibold">{currency}{item.price}</p>
+                      <p className="text-xs text-brand-600 dark:text-brand-400 font-semibold">{currency}{item.price}</p>
                     </div>
 
                     <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-800/40 px-2 py-1 rounded-xl">
                       <button
                         onClick={() => handleUpdateItemQty(idx, -1)}
-                        className="text-slate-500 hover:text-slate-800 font-bold cursor-pointer"
+                        className="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-bold cursor-pointer"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
                       <span className="font-bold text-sm text-slate-800 dark:text-slate-100">{item.quantity}</span>
                       <button
                         onClick={() => handleUpdateItemQty(idx, 1)}
-                        className="text-slate-500 hover:text-slate-800 font-bold cursor-pointer"
+                        className="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-bold cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>

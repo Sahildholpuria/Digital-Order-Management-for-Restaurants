@@ -395,7 +395,7 @@ export const AtTableSettlementModal: React.FC<AtTableSettlementModalProps> = ({
                   className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer border ${
                     discountPercent === pct && !customDiscountAmt
                       ? "bg-amber-500 text-slate-950 border-amber-500 shadow-xs"
-                      : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100"
+                      : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
                   }`}
                 >
                   {pct === 0 ? "0%" : `${pct}%`}

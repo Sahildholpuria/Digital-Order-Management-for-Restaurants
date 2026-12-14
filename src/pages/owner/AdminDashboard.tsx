@@ -472,7 +472,7 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </div>
           
-          <div className="mt-4 border border-slate-100/50 dark:border-slate-800/50 p-2.5 sm:p-3 rounded-xl text-[10.5px] text-slate-500 font-medium flex gap-2 items-start bg-slate-50/60 dark:bg-slate-850/30">
+          <div className="mt-4 border border-slate-200/70 dark:border-slate-800/70 p-2.5 sm:p-3 rounded-xl text-[10.5px] text-slate-600 dark:text-slate-400 font-medium flex gap-2 items-start bg-slate-50/80 dark:bg-slate-850/40">
             <AlertCircle className="w-3.5 h-3.5 text-brand-500 flex-shrink-0 mt-0.5" />
             <span>Use the <strong>Table & QR Manager</strong> in the sidebar to print QR codes and change table capacity limits.</span>
           </div>

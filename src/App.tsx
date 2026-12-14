@@ -942,7 +942,7 @@ export const App: React.FC = () => {
                         <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full leading-tight ${
                           isActive 
                             ? "bg-neutral-200 text-neutral-900 dark:bg-orange-500/30 dark:text-orange-200 dark:border dark:border-orange-500/40" 
-                            : "bg-orange-500/20 text-orange-400 border border-orange-500/30 animate-pulse"
+                            : "bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/30 animate-pulse"
                         }`}>
                           {activeOrdersCount}
                         </span>
@@ -1474,7 +1474,7 @@ export const App: React.FC = () => {
                   <button
                     onClick={() => handleSelectTab("superadmin")}
                     className={`flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                      activeTab === "superadmin" || activeTab === "dashboard" ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
+                      activeTab === "superadmin" || activeTab === "dashboard" ? "text-orange-600 dark:text-orange-300 font-bold" : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
                     }`}
                   >
                     <Building className="w-4 h-4 shrink-0" />
@@ -1484,7 +1484,7 @@ export const App: React.FC = () => {
                   <button
                     onClick={() => handleSelectTab("superadmin-staff")}
                     className={`flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                      activeTab === "superadmin-staff" ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
+                      activeTab === "superadmin-staff" ? "text-orange-600 dark:text-orange-300 font-bold" : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
                     }`}
                   >
                     <Users className="w-4 h-4 shrink-0" />
@@ -1494,7 +1494,7 @@ export const App: React.FC = () => {
                   <button
                     onClick={() => handleSelectTab("superadmin-broadcasts")}
                     className={`flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                      activeTab === "superadmin-broadcasts" ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
+                      activeTab === "superadmin-broadcasts" ? "text-orange-600 dark:text-orange-300 font-bold" : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
                     }`}
                   >
                     <Megaphone className="w-4 h-4 shrink-0" />
@@ -1504,7 +1504,7 @@ export const App: React.FC = () => {
                   <button
                     onClick={() => handleSelectTab("superadmin-settings")}
                     className={`flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                      activeTab === "superadmin-settings" || activeTab === "saas-subscriptions" || activeTab === "settings" ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
+                      activeTab === "superadmin-settings" || activeTab === "saas-subscriptions" || activeTab === "settings" ? "text-orange-600 dark:text-orange-300 font-bold" : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
                     }`}
                   >
                     <SettingsIcon className="w-4 h-4 shrink-0" />
@@ -1513,7 +1513,7 @@ export const App: React.FC = () => {
 
                   <button
                     onClick={() => setMobileSidebarOpen(true)}
-                    className="flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 cursor-pointer active:scale-95 w-full min-w-0"
+                    className="flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer active:scale-95 w-full min-w-0"
                   >
                     <Menu className="w-4 h-4 shrink-0" />
                     <span className="truncate w-full text-center leading-tight">Menu</span>
@@ -1530,7 +1530,7 @@ export const App: React.FC = () => {
                         key={item.id}
                         onClick={() => handleSelectTab(item.id)}
                         className={`relative flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer active:scale-95 w-full min-w-0 ${
-                          isActive ? "text-orange-500 dark:text-orange-300 font-bold" : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-200"
+                          isActive ? "text-orange-600 dark:text-orange-300 font-bold" : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
                         }`}
                       >
                         <div className="relative flex items-center justify-center">
@@ -1549,7 +1549,7 @@ export const App: React.FC = () => {
 
                   <button
                     onClick={() => setMobileSidebarOpen(true)}
-                    className="flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 cursor-pointer active:scale-95 w-full min-w-0"
+                    className="flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-xl text-[10px] font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer active:scale-95 w-full min-w-0"
                   >
                     <Menu className="w-4 h-4 shrink-0" />
                     <span className="truncate w-full text-center leading-tight">More</span>
@@ -1697,7 +1697,7 @@ export const App: React.FC = () => {
           <h1 className="text-4xl sm:text-5xl font-black text-slate-800 dark:text-slate-100 tracking-tight leading-tight">
             Digital Order Management for Restaurants
           </h1>
-          <p className="text-slate-550 dark:text-slate-400 max-w-md mx-auto text-sm sm:text-base font-medium font-sans">
+          <p className="text-slate-600 dark:text-slate-400 max-w-md mx-auto text-sm sm:text-base font-medium font-sans">
             A production-ready POS terminal, KDS displays, and table QR-code menus.
           </p>
         </header>
@@ -1720,20 +1720,20 @@ export const App: React.FC = () => {
               </p>
             </div>
             
-            <span className="text-xs font-extrabold text-brand-600 dark:text-brand-450 flex items-center gap-1 mt-4">
+            <span className="text-xs font-extrabold text-brand-600 dark:text-brand-400 flex items-center gap-1 mt-4">
               <span>Enter Staff Dashboard</span>
               <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
             </span>
           </div>
 
           {/* Quick Direct links row */}
-          <div className="bg-white/40 dark:bg-slate-900/20 p-4 rounded-2xl border border-slate-200/40 dark:border-slate-800/40 flex flex-wrap gap-4 items-center justify-center text-xs font-bold text-slate-500">
+          <div className="bg-white/75 dark:bg-slate-900/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/60 flex flex-wrap gap-4 items-center justify-center text-xs font-bold text-slate-600 dark:text-slate-400">
             <span>Direct Access Consoles:</span>
-            <button onClick={() => navigateTo('/kitchen')} className="text-amber-500 hover:text-amber-600 flex items-center gap-1 transition-colors">
+            <button onClick={() => navigateTo('/kitchen')} className="text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 flex items-center gap-1 transition-colors cursor-pointer">
               <ChefHat className="w-3.5 h-3.5" /> Kitchen KDS
             </button>
-            <span className="text-slate-300">|</span>
-            <button onClick={() => navigateTo('/waiter')} className="text-pink-500 hover:text-pink-600 flex items-center gap-1 transition-colors">
+            <span className="text-slate-300 dark:text-slate-700">|</span>
+            <button onClick={() => navigateTo('/waiter')} className="text-pink-600 hover:text-pink-700 dark:text-pink-400 dark:hover:text-pink-300 flex items-center gap-1 transition-colors cursor-pointer">
               <User className="w-3.5 h-3.5" /> Waiter Console
             </button>
           </div>
@@ -1741,7 +1741,7 @@ export const App: React.FC = () => {
         </main>
 
         {/* Footer copyright */}
-        <footer className="max-w-4xl mx-auto w-full text-center text-[10px] text-slate-400 font-semibold uppercase tracking-wider">
+        <footer className="max-w-4xl mx-auto w-full text-center text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
           <p>&copy; {new Date().getFullYear()} {settings?.name || 'The Grand Bistro'} SaaS Terminal. Apple inspired minimal design.</p>
         </footer>
 

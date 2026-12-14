@@ -826,14 +826,14 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
               <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-805 px-1.5 py-0.5 rounded-lg">
                 <button
                   onClick={() => updateCartQuantity(c.itemId, c.quantity - 1)}
-                  className="w-4 h-4 font-bold text-slate-400 hover:text-slate-700 text-[10px] flex items-center justify-center"
+                  className="w-4 h-4 font-bold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white text-[10px] flex items-center justify-center"
                 >
                   -
                 </button>
                 <span className="font-bold text-[10px] text-slate-850 dark:text-slate-100 w-3 text-center">{c.quantity}</span>
                 <button
                   onClick={() => updateCartQuantity(c.itemId, c.quantity + 1)}
-                  className="w-4 h-4 font-bold text-slate-400 hover:text-slate-700 text-[10px] flex items-center justify-center"
+                  className="w-4 h-4 font-bold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white text-[10px] flex items-center justify-center"
                 >
                   +
                 </button>
@@ -1290,11 +1290,11 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
                 }}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-black border transition-all duration-200 active:scale-95 whitespace-nowrap cursor-pointer shadow-sm ${
                   popularOnly
-                    ? 'bg-white text-neutral-950 dark:bg-orange-950/60 dark:text-orange-100 dark:border-orange-500/40 shadow-xs'
+                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-orange-950/60 dark:text-orange-100 dark:border-orange-500/40 shadow-xs'
                     : 'bg-card border-border text-foreground hover:border-card-edge-hover'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-current" />
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-300 fill-current" />
                 {t.popularOnly}
               </button>
             </div>
@@ -1303,7 +1303,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
             <div className="mb-6">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">{t.categories}</h2>
-                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">{categories.length + 1} sections</span>
+                <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{categories.length + 1} sections</span>
               </div>
 
               <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar touch-pan-x scroll-smooth overscroll-x-contain">
@@ -1314,7 +1314,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
                 }}
                   className={`px-4 sm:px-5 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all duration-300 whitespace-nowrap border cursor-pointer active:scale-95 ${
                     selectedCategory === 'all'
-                      ? 'bg-white text-neutral-950 dark:bg-orange-950/60 dark:text-orange-100 dark:border-orange-500/40 font-semibold shadow-xs'
+                      ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-orange-950/60 dark:text-orange-100 dark:border-orange-500/40 font-semibold shadow-xs'
                       : 'bg-card text-foreground border-border hover:border-card-edge-hover font-medium'
                   }`}
                 >
@@ -1329,7 +1329,7 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
                   }}
                     className={`px-4 sm:px-5 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all duration-300 whitespace-nowrap border cursor-pointer active:scale-95 ${
                       selectedCategory === cat.id
-                        ? 'bg-white text-neutral-950 dark:bg-orange-950/60 dark:text-orange-100 dark:border-orange-500/40 font-semibold shadow-xs'
+                        ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-orange-950/60 dark:text-orange-100 dark:border-orange-500/40 font-semibold shadow-xs'
                         : 'bg-card text-foreground border-border hover:border-card-edge-hover font-medium'
                     }`}
                   >
@@ -1942,17 +1942,17 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
                   );
                 })()}
 
-                <div className="flex items-center gap-3 bg-slate-550/5 dark:bg-slate-800/80 px-3.5 py-2 rounded-2xl border border-slate-100/50 dark:border-slate-700/50">
+                <div className="flex items-center gap-3 bg-slate-100 dark:bg-slate-800/80 px-3.5 py-2 rounded-2xl border border-slate-200 dark:border-slate-700/60">
                   <button
                     onClick={() => setQuantity(q => Math.max(1, q - 1))}
-                    className="w-8 h-8 flex items-center justify-center font-bold text-lg text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors"
+                    className="w-8 h-8 flex items-center justify-center font-bold text-lg text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
                   >
                     -
                   </button>
-                  <span className="font-extrabold w-5 text-center text-slate-850 dark:text-slate-150">{quantity}</span>
+                  <span className="font-extrabold w-5 text-center text-slate-900 dark:text-slate-100">{quantity}</span>
                   <button
                     onClick={() => setQuantity(q => q + 1)}
-                    className="w-8 h-8 flex items-center justify-center font-bold text-lg text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors"
+                    className="w-8 h-8 flex items-center justify-center font-bold text-lg text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
                   >
                     +
                   </button>
@@ -1997,12 +1997,12 @@ export const CustomerMenu: React.FC<CustomerMenuProps> = ({ tableId }) => {
             {/* Cart Header */}
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ShoppingBag className="w-5 h-5 text-brand-655" />
+                <ShoppingBag className="w-5 h-5 text-brand-600 dark:text-brand-400" />
                 <h3 className="text-lg font-black text-slate-800 dark:text-slate-100">My Basket</h3>
               </div>
               <button
                 onClick={() => setIsCartOpen(false)}
-                className="text-slate-400 hover:text-slate-655 dark:hover:text-slate-200"
+                className="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
               >
                 <X className="w-6 h-6" />
               </button>

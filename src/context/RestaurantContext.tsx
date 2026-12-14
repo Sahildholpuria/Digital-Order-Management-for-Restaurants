@@ -2098,12 +2098,16 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }}>
       {settings?.themeColor && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(settings.themeColor) && !['#10B981', '#059669', '#6366F1', '#4f46e5', '#0B132B', '#18251D', '#39FF88', '#0F172A', '#F59E0B', '#064E3B'].includes(settings.themeColor) && (
         <style dangerouslySetInnerHTML={{ __html: `
-          :root {
-            --brand-50: ${settings.themeColor}0a;
-            --brand-100: ${settings.themeColor}1f;
+          :root:not(.dark) {
+            --brand-50: ${settings.themeColor}14;
+            --brand-100: ${settings.themeColor}26;
             --brand-500: ${settings.themeColor};
-            --brand-600: ${settings.themeColor}e0;
-            --brand-700: ${settings.themeColor}c0;
+            --brand-600: ${settings.themeColor};
+            --brand-700: ${settings.themeColor}e0;
+          }
+          .dark {
+            --brand-500: ${settings.themeColor};
+            --brand-600: ${settings.themeColor};
           }
         `}} />
       )}

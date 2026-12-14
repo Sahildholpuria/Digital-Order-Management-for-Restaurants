@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -23,6 +23,19 @@
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#0a0a0a" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('admin_theme');
+          var isLight = saved === 'light';
+          document.documentElement.classList.toggle('dark', !isLight);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isLight ? '#fafafa' : '#0a0a0a');
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
     <meta name="description" content="Ultra-fast Digital Order Management System for Restaurants & Cafes" />
     <!-- Google Fonts: Plus Jakarta Sans, Inter, JetBrains Mono (Restaurants OS Design System) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

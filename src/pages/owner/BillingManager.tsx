@@ -450,7 +450,7 @@ export const BillingManager: React.FC = () => {
                 type="button"
                 onClick={() => setQueueFilter("all")}
                 className={`py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
-                  queueFilter === "all" ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-500 hover:text-slate-700"
+                  queueFilter === "all" ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                 }`}
               >
                 All ({billableGroups.length})
@@ -459,7 +459,7 @@ export const BillingManager: React.FC = () => {
                 type="button"
                 onClick={() => setQueueFilter("dine_in")}
                 className={`py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
-                  queueFilter === "dine_in" ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-500 hover:text-slate-700"
+                  queueFilter === "dine_in" ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                 }`}
               >
                 🍽️ Tables ({dineInCount})
@@ -468,7 +468,7 @@ export const BillingManager: React.FC = () => {
                 type="button"
                 onClick={() => setQueueFilter("takeaway")}
                 className={`py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
-                  queueFilter === "takeaway" ? "bg-orange-600 text-white shadow-xs" : "text-orange-600/80 hover:text-orange-600"
+                  queueFilter === "takeaway" ? "bg-orange-600 text-white shadow-xs" : "text-orange-600 hover:text-orange-700 dark:text-orange-400 dark:hover:text-orange-300"
                 }`}
               >
                 🛍️ Parcels ({takeawayCount})
@@ -495,8 +495,8 @@ export const BillingManager: React.FC = () => {
                     }}
                     className={`w-full text-left p-2.5 sm:p-3 rounded-xl border transition-all flex flex-col gap-1 cursor-pointer ${
                       isSelected
-                        ? "bg-brand-50 border-brand-200 text-brand-600 dark:bg-brand-950/20 dark:border-brand-900/30"
-                        : "bg-slate-50/50 border-slate-100 dark:bg-slate-800/10 dark:border-slate-850 text-slate-500 hover:bg-slate-100"
+                        ? "bg-brand-50 border-brand-200 text-brand-700 dark:bg-brand-950/30 dark:border-brand-800/50 dark:text-brand-300"
+                        : "bg-slate-50/50 border-slate-100 dark:bg-slate-800/20 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/50"
                     }`}
                   >
                     <div className="flex justify-between items-center w-full">

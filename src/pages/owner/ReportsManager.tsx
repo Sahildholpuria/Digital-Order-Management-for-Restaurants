@@ -613,8 +613,8 @@ export const ReportsManager: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 p-3.5 sm:p-4 rounded-2xl shadow-sm space-y-3">
           <div className="flex justify-between items-center">
             <div>
-              <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-700 dark:text-slate-205">Weekly Revenue Flow</h3>
-              <p className="text-[11px] text-slate-400">Daily settlements summary (Monday - Sunday)</p>
+              <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-700 dark:text-slate-200">Weekly Revenue Flow</h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Daily settlements summary (Monday - Sunday)</p>
             </div>
             <TrendingUp className="w-5 h-5 text-green-500" />
           </div>
@@ -622,10 +622,10 @@ export const ReportsManager: React.FC = () => {
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <RechartsBarChart data={dailySalesData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#94A3B8" strokeOpacity={0.22} />
                 <XAxis dataKey="day" stroke="#94A3B8" fontSize={11} tickLine={false} />
                 <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} />
-                <Tooltip cursor={{ fill: 'rgba(99,102,241,0.04)' }} contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: '#1E293B', color: '#FFF' }} />
+                <Tooltip cursor={{ fill: 'rgba(16,185,129,0.08)' }} contentStyle={{ borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', backgroundColor: '#1E293B', color: '#FFF' }} itemStyle={{ color: '#FFF' }} />
                 <Bar dataKey="sales" fill="var(--brand-500)" radius={[10, 10, 0, 0]} barSize={25} />
               </RechartsBarChart>
             </ResponsiveContainer>
@@ -636,22 +636,22 @@ export const ReportsManager: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 p-3.5 sm:p-4 rounded-2xl shadow-sm space-y-3">
           <div className="flex justify-between items-center">
             <div>
-              <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-700 dark:text-slate-205">Top 5 Selling Items</h3>
-              <p className="text-[11px] text-slate-400">Items ordered by volume (qty)</p>
+              <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-700 dark:text-slate-200">Top 5 Selling Items</h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Items ordered by volume (qty)</p>
             </div>
             <Sparkles className="w-5 h-5 text-amber-500 animate-pulse" />
           </div>
 
           <div className="h-52">
             {topItems.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs text-slate-400">No sales data logged yet</div>
+              <div className="h-full flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">No sales data logged yet</div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <RechartsBarChart data={topItems} layout="vertical" margin={{ top: 5, right: 15, left: 5, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8F0" />
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#94A3B8" strokeOpacity={0.22} />
                   <XAxis type="number" stroke="#94A3B8" fontSize={11} tickLine={false} />
                   <YAxis type="category" dataKey="name" stroke="#94A3B8" fontSize={10} tickLine={false} width={80} />
-                  <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: '#1E293B', color: '#FFF' }} />
+                  <Tooltip contentStyle={{ borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', backgroundColor: '#1E293B', color: '#FFF' }} itemStyle={{ color: '#FFF' }} />
                   <Bar dataKey="qty" fill="#10B981" radius={[0, 8, 8, 0]} barSize={15} />
                 </RechartsBarChart>
               </ResponsiveContainer>
@@ -663,8 +663,8 @@ export const ReportsManager: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 p-3.5 sm:p-4 rounded-2xl shadow-sm space-y-3">
           <div className="flex justify-between items-center">
             <div>
-              <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-700 dark:text-slate-205">Peak Dining Hours</h3>
-              <p className="text-[11px] text-slate-400">Ordering volume spikes by hour slot</p>
+              <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-700 dark:text-slate-200">Peak Dining Hours</h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Ordering volume spikes by hour slot</p>
             </div>
             <Clock className="w-5 h-5 text-indigo-500" />
           </div>
@@ -672,10 +672,10 @@ export const ReportsManager: React.FC = () => {
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={peakHoursData} margin={{ top: 10, right: 15, left: -20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#94A3B8" strokeOpacity={0.22} />
                 <XAxis dataKey="hour" stroke="#94A3B8" fontSize={9} tickLine={false} interval="preserveStartEnd" />
                 <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} />
-                <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: '#1E293B', color: '#FFF' }} />
+                <Tooltip contentStyle={{ borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', backgroundColor: '#1E293B', color: '#FFF' }} itemStyle={{ color: '#FFF' }} />
                 <Line type="monotone" dataKey="orders" stroke="#F59E0B" strokeWidth={3} activeDot={{ r: 6 }} dot={{ strokeWidth: 2, r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
@@ -684,12 +684,12 @@ export const ReportsManager: React.FC = () => {
 
         {/* Share of Sales by Categories */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 p-3.5 sm:p-4 rounded-2xl shadow-sm space-y-3">
-          <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-700 dark:text-slate-205">Category Share Value</h3>
-          <p className="text-[11px] text-slate-400">Total revenue generated by category</p>
+          <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-700 dark:text-slate-200">Category Share Value</h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">Total revenue generated by category</p>
 
           <div className="h-64 flex flex-col md:flex-row items-center justify-around">
             {categoryShare.length === 0 ? (
-              <div className="text-xs text-slate-400">No categories statistics ready</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">No categories statistics ready</div>
             ) : (
               <>
                 <div className="h-48 w-48">
@@ -708,13 +708,13 @@ export const ReportsManager: React.FC = () => {
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(value) => `${currency}${value}`} />
+                      <Tooltip formatter={(value) => `${currency}${value}`} contentStyle={{ borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', backgroundColor: '#1E293B', color: '#FFF' }} itemStyle={{ color: '#FFF' }} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
                 
                 {/* Custom Legend */}
-                <div className="space-y-1.5 text-xs text-slate-500 max-h-48 overflow-y-auto pl-4">
+                <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 max-h-48 overflow-y-auto pl-4">
                   {categoryShare.map((entry, idx) => (
                     <div key={idx} className="flex items-center gap-2">
                       <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: COLORS[idx % COLORS.length] }} />

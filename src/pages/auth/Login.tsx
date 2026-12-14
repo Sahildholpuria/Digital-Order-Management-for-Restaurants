@@ -141,7 +141,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         {/* Brand Header */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
-            <RestaurantsOSLogo size="lg" showText={true} theme="dark" subtitle="Cloud POS & Restaurant Management" />
+            <RestaurantsOSLogo size="lg" showText={true} theme="auto" subtitle="Cloud POS & Restaurant Management" />
           </div>
           <h2 className="text-2xl font-medium text-foreground tracking-tight mt-3">
             Staff portal login
@@ -152,8 +152,8 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         </div>
 
         {error && (
-          <div className="bg-red-950/40 text-red-300 p-4 rounded-2xl border border-red-500/30 text-xs flex gap-2.5 mb-6 backdrop-blur-md animate-shake">
-            <ShieldAlert className="w-5 h-5 flex-shrink-0 text-red-400" />
+          <div className="bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 p-4 rounded-2xl border border-red-200 dark:border-red-500/30 text-xs flex gap-2.5 mb-6 backdrop-blur-md animate-shake">
+            <ShieldAlert className="w-5 h-5 flex-shrink-0 text-red-600 dark:text-red-400" />
             <span className="font-semibold leading-relaxed">{error}</span>
           </div>
         )}
@@ -162,12 +162,12 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           /* Supabase / Live Database Auth Form */
           <form onSubmit={handleSupabaseLogin} className="space-y-4">
             <div>
-              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2">
                 Email Address
               </label>
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Mail className="w-4 h-4 text-emerald-400/80" />
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500 dark:text-slate-400">
+                  <Mail className="w-4 h-4 text-emerald-600 dark:text-emerald-400/80" />
                 </span>
                 <input
                   type="email"
@@ -175,18 +175,18 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
                   placeholder="name@restaurant.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-black/20 dark:bg-black/40 border border-border rounded-xl py-2.5 pl-10 pr-4 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-brand transition-all"
+                  className="w-full bg-white/90 dark:bg-black/40 border border-slate-200 dark:border-border rounded-xl py-2.5 pl-10 pr-4 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-brand transition-all"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2">
                 Password
               </label>
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Lock className="w-4 h-4 text-emerald-400/80" />
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500 dark:text-slate-400">
+                  <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400/80" />
                 </span>
                 <input
                   type="password"
@@ -194,7 +194,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-black/20 dark:bg-black/40 border border-border rounded-xl py-2.5 pl-10 pr-4 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-brand transition-all font-mono"
+                  className="w-full bg-white/90 dark:bg-black/40 border border-slate-200 dark:border-border rounded-xl py-2.5 pl-10 pr-4 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-brand transition-all font-mono"
                 />
               </div>
             </div>
@@ -206,9 +206,9 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
                   id="rememberMe"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 cursor-pointer accent-emerald-500"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600"
                 />
-                <span className="text-xs font-bold text-slate-400 hover:text-slate-200 transition-colors">
+                <span className="text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 transition-colors">
                   Remember Me
                 </span>
               </label>
@@ -226,8 +226,8 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         ) : (
           /* Demo Mock User Selection */
           <div>
-            <div className="bg-emerald-950/30 text-emerald-300 p-4 rounded-2xl border border-emerald-500/30 text-xs flex gap-2.5 mb-6">
-              <Sparkles className="w-5 h-5 flex-shrink-0 text-emerald-400" />
+            <div className="bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-500/30 text-xs flex gap-2.5 mb-6">
+              <Sparkles className="w-5 h-5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
               <div>
                 <p className="font-bold">Running in real-time Local Mock Mode.</p>
                 <p className="mt-0.5 opacity-90">Select a role to preview and test their interface.</p>
@@ -241,14 +241,14 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
                   type="button"
                   disabled={loading}
                   onClick={() => handleMockRoleLogin(r.role)}
-                  className="w-full text-left bg-[#070B14]/60 hover:bg-emerald-950/20 border border-white/5 hover:border-emerald-500/30 p-3.5 rounded-2xl transition-all duration-200 flex items-center gap-3.5 group cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full text-left bg-white/80 hover:bg-emerald-50/70 dark:bg-[#070B14]/60 dark:hover:bg-emerald-950/20 border border-slate-200 dark:border-white/5 hover:border-emerald-500/40 p-3.5 rounded-2xl transition-all duration-200 flex items-center gap-3.5 group cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span className={`w-3 h-3 rounded-full ${r.color} group-hover:scale-125 transition-transform shadow-[0_0_10px_rgba(16,185,129,0.5)]`} />
                   <div className="flex-1">
-                    <h4 className="font-extrabold text-white text-xs">{r.label}</h4>
-                    <p className="text-[10px] text-slate-400 mt-0.5">{r.desc}</p>
+                    <h4 className="font-extrabold text-slate-900 dark:text-white text-xs">{r.label}</h4>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{r.desc}</p>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-emerald-400 group-hover:translate-x-1 transition-all" />
+                  <ArrowRight className="w-4 h-4 text-slate-400 dark:text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 group-hover:translate-x-1 transition-all" />
                 </button>
               ))}
             </div>
@@ -256,7 +256,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         )}
 
         {/* Footer brand stamp */}
-        <div className="text-center mt-7 pt-5 border-t border-white/10">
+        <div className="text-center mt-7 pt-5 border-t border-slate-200/70 dark:border-white/10">
           <a 
             href="https://www.restaurantsos.in" 
             target="_blank" 
@@ -265,7 +265,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           >
             <span>Powered by Restaurants OS</span>
             <span className="text-emerald-500">•</span>
-            <span className="text-emerald-400/90 font-mono">restaurantsos.in</span>
+            <span className="text-emerald-600 dark:text-emerald-400/90 font-mono">restaurantsos.in</span>
           </a>
         </div>
       </div>

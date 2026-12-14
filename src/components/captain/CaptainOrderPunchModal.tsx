@@ -468,7 +468,7 @@ export const CaptainOrderPunchModal: React.FC<CaptainOrderPunchModalProps> = ({
             <button
               type="button"
               onClick={handleModalClose}
-              className="text-xs font-bold text-slate-500 hover:text-slate-700 dark:text-slate-300 cursor-pointer pt-1"
+              className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white cursor-pointer pt-1"
             >
               Close Window
             </button>
@@ -621,7 +621,7 @@ export const CaptainOrderPunchModal: React.FC<CaptainOrderPunchModalProps> = ({
                       className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
                         dietaryFilter === "all"
                           ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs font-black"
-                          : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                       }`}
                     >
                       All
